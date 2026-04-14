@@ -1,5 +1,7 @@
 {
   "wallpaperDir": "/home/user/Pictures/Wallpapers",
+  "recursiveSearch": true,
+  "includeHidden": true,
   "transition": {
     "fps": 60,
     "type": "any",
