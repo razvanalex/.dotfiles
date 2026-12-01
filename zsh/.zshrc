@@ -90,6 +90,11 @@ plugins=(
 # To customize prompt, run `p10k configure` or edit ~/.p10k.zsh.
 [[ ! -f ~/.p10k.zsh ]] || source ~/.p10k.zsh
 
+# Local completions (_herdr, ...). Must sit in $fpath before oh-my-zsh runs
+# compinit. Regenerate after a herdr update:
+#   herdr completion zsh > ~/.dotfiles/zsh/.config/zsh/completions/_herdr
+fpath=("${XDG_CONFIG_HOME:-$HOME/.config}/zsh/completions" $fpath)
+
 source $ZSH/oh-my-zsh.sh
 
 # User configuration
