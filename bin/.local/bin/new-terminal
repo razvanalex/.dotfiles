@@ -1,5 +1,11 @@
 #!/bin/zsh --login
 
+# herdr is the multiplexer now: one client per terminal, all clients attach to
+# the same server. HERDR_DISABLE=1 falls back to the old tmux session logic.
+if [[ -z "${HERDR_DISABLE:-}" ]] && (( $+commands[herdr] )); then
+    exec herdr
+fi
+
 DEFAULT_SESSION="default"
 
 attached_sessions=$(tmux ls | grep -v "(attached)" | cut -d ":" -f 1 | grep "^${DEFAULT_SESSION}")

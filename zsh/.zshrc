@@ -193,7 +193,7 @@ function __trap_exit_tmux() {
     tmux switch-client -t "${default_session}"
 }
 
-if [[ $- == *i* ]]; then
+if [[ $- == *i* && -n "${TMUX:-}" ]]; then
     trap __trap_exit_tmux EXIT
 fi
 
