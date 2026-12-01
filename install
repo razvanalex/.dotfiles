@@ -403,6 +403,46 @@ install_kitty() {
     fi
 }
 
+# Install herdr
+install_herdr() {
+    if ! command -v herdr &>/dev/null; then
+        log_info "Installing herdr..."
+
+        curl -fsSL https://herdr.dev/install.sh | sh
+        log_if_failed "installing herdr failed"
+
+        hash -r
+    else
+        log_info "herdr already installed. Updating..."
+        herdr update
+        log_if_failed "herdr update failed"
+    fi
+}
+
+# Regenerate the zsh completion for herdr. It is generated from the binary, so
+# it goes stale on every update; cmp keeps the repo clean when it has not moved.
+install_herdr_completion() {
+    command -v herdr &>/dev/null || return
+    [ -d "$DOTFILES_PATH/zsh/.config/zsh/completions" ] || return
+
+    local completion="$DOTFILES_PATH/zsh/.config/zsh/completions/_herdr"
+    local tmp
+    tmp=$(mktemp)
+
+    herdr completion zsh >"$tmp" 2>/dev/null
+    log_if_failed "generating the herdr completion failed"
+
+    if cmp -s "$tmp" "$completion"; then
+        log_info "herdr completion is up to date."
+    else
+        mv "$tmp" "$completion"
+        log_info "herdr completion refreshed in the dotfiles repo (commit it)."
+        tmp=""
+    fi
+
+    [ -z "$tmp" ] || rm -f "$tmp"
+}
+
 # Install NERD Fonts
 install_fonts() {
     local fonts=(
@@ -520,10 +560,16 @@ main() {
     if [ -z "${DISABLE_KITTY+x}" ]; then
         install_kitty
     fi
+    if [ -z "${DISABLE_HERDR+x}" ]; then
+        install_herdr
+    fi
     if [ -z "${DISABLE_FONTS+x}" ]; then
         install_fonts
     fi
     install_dotfiles
+    if [ -z "${DISABLE_HERDR+x}" ]; then
+        install_herdr_completion
+    fi
 
     if [ $install_apps_flag -eq 1 ]; then
         install_apps
