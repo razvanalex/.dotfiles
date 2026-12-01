@@ -1,0 +1,191 @@
+#!/usr/bin/env python3
+"""Mirror a Herdr pane's terminal title into its tab label.
+
+Herdr keeps tabs labelled "1", "2", ... while tracking each pane's OSC 0/2
+title separately. This subscribes to pane.updated and renames the tab to the
+pane's stripped title, but only while the label is still a default number or
+still the value this daemon last wrote - a manual rename always wins.
+
+Requires a running Herdr server; reconnects with backoff when the socket dies.
+"""
+
+import json
+import os
+import re
+import shutil
+import socket
+import subprocess
+import sys
+import time
+
+SOCKET = os.environ.get("HERDR_SOCKET_PATH") or os.path.join(
+    os.environ.get("XDG_CONFIG_HOME", os.path.expanduser("~/.config")),
+    "herdr",
+    "herdr.sock",
+)
+BIN = (os.environ.get("HERDR_BIN_PATH")
+       or shutil.which("herdr")
+       or os.path.expanduser("~/.local/bin/herdr"))
+
+# A shell prompt title ("razvan@host:~") is not a program name; skip it.
+SHELL_PROMPT = re.compile(r"^[\w.+-]+@[\w.-]+:")
+SHELLS = {"zsh", "bash", "fish", "sh", "dash", "ksh", "nu", "pwsh", "csh", "tcsh"}
+MAX_LABEL = 24
+MIN_INTERVAL = 1.0
+CHUNK = 40
+
+last_applied = {}
+last_change = {}
+
+
+def cli(*args):
+    try:
+        out = subprocess.run([BIN, *args], capture_output=True, text=True,
+                             timeout=5, check=True).stdout
+        return json.loads(out)
+    except (subprocess.SubprocessError, ValueError, OSError):
+        return None
+
+
+def pane_snapshot():
+    res = cli("pane", "list")
+    panes = (res or {}).get("result", {}).get("panes", [])
+    return {p["pane_id"]: p for p in panes if p.get("pane_id")}
+
+
+def tab_info(tab_id):
+    res = cli("tab", "get", tab_id)
+    tab = ((res or {}).get("result") or {}).get("tab") or {}
+    return tab.get("label"), tab.get("workspace_id")
+
+
+def tab_position(workspace_id, tab_id):
+    """1-based position in the tab row - what prefix+N and the bar show."""
+    res = cli("tab", "list", "--workspace", workspace_id)
+    tabs = ((res or {}).get("result") or {}).get("tabs") or []
+    for index, tab in enumerate(tabs):
+        if tab.get("tab_id") == tab_id:
+            return index + 1
+    return None
+
+
+def set_label(tab_id, label):
+    cli("tab", "rename", tab_id, label)
+
+
+def truncated(value):
+    value = (value or "").strip()
+    if not value:
+        return None
+    return value[: MAX_LABEL - 1] + "\u2026" if len(value) > MAX_LABEL else value
+
+
+def foreground_name(pane_id):
+    res = cli("pane", "process-info", "--pane", pane_id)
+    procs = (((res or {}).get("result") or {}).get("process_info") or {}) \
+        .get("foreground_processes") or []
+    return procs[-1].get("name") if procs else None
+
+
+def desired_label(tab_id, panes):
+    """Agent panes win (their stripped title is the session topic); otherwise
+    the first pane running a real program, which is what tmux showed."""
+    owned = [p for p in panes.values() if p.get("tab_id") == tab_id]
+    for pane in owned:
+        if not pane.get("agent"):
+            continue
+        for key in ("terminal_title_stripped", "terminal_title"):
+            value = (pane.get(key) or "").strip()
+            if value and not SHELL_PROMPT.match(value):
+                return truncated(value)
+        return truncated(pane.get("display_agent") or pane["agent"])
+    for pane in owned:
+        name = foreground_name(pane.get("pane_id"))
+        if name and name not in SHELLS:
+            return truncated(name)
+    return None
+
+
+def sync_tab(tab_id, panes):
+    if not tab_id:
+        return
+    title = desired_label(tab_id, panes)
+    label, workspace_id = tab_info(tab_id)
+    managed = last_applied.get(tab_id)
+    if label is None:
+        return
+    if not title:
+        # Back at a shell prompt: restore the numeric default we replaced.
+        position = tab_position(workspace_id, tab_id)
+        if managed and label == managed and position and label != str(position):
+            set_label(tab_id, str(position))
+            last_applied[tab_id] = str(position)
+            print("tab %s -> %s (shell)" % (tab_id, position), flush=True)
+        return
+    if title == label:
+        return
+    if not (label.isdigit() or label == managed):
+        return  # renamed by hand: hands off
+    now = time.time()
+    if now - last_change.get(tab_id, 0.0) < MIN_INTERVAL:
+        return
+    set_label(tab_id, title)
+    last_applied[tab_id] = title
+    last_change[tab_id] = now
+    print("tab %s -> %s" % (tab_id, title), flush=True)
+
+
+def connect():
+    sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    sock.connect(SOCKET)
+    return sock, sock.makefile("r", encoding="utf-8")
+
+
+def send(sock, method, params, rid):
+    line = json.dumps({"id": rid, "method": method, "params": params})
+    sock.sendall((line + "\n").encode())
+
+
+def run():
+    sock, stream = connect()
+    panes = pane_snapshot()
+    subs = [{"type": "pane.created"}, {"type": "pane.closed"}]
+    subs += [{"type": "pane.updated", "pane_id": pid}
+             for pid in list(panes)[:CHUNK]]
+    send(sock, "events.subscribe", {"subscriptions": subs}, "sub-all")
+    print("watching %d panes" % len(panes), flush=True)
+    for tab_id in {p.get("tab_id") for p in panes.values() if p.get("tab_id")}:
+        sync_tab(tab_id, panes)
+    for line in stream:
+        try:
+            message = json.loads(line)
+        except ValueError:
+            continue
+        if "event" not in message:
+            continue
+        kind = message["event"]
+        if kind in ("pane_created", "pane_closed"):
+            # The subscription set is fixed for this connection; rebuild it
+            # from a fresh snapshot so new panes are covered.
+            return
+        if kind != "pane_updated":
+            continue
+        pane = (message.get("data") or {}).get("pane") or {}
+        if pane.get("pane_id"):
+            panes[pane["pane_id"]] = pane
+            sync_tab(pane.get("tab_id"), panes)
+
+
+def main():
+    while True:
+        try:
+            run()
+        except KeyboardInterrupt:
+            return 0
+        except (OSError, EOFError) as exc:
+            print("disconnected (%s), retrying" % exc, file=sys.stderr, flush=True)
+            time.sleep(5)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

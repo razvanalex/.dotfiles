@@ -1,0 +1,13 @@
+[Unit]
+Description=Mirror Herdr pane terminal titles into tab labels
+Documentation=https://herdr.dev/tui/docs/socket-api/
+After=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=%h/.local/bin/herdr-tab-title
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target
