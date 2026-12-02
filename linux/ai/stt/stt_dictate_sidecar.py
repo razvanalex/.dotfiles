@@ -39,7 +39,6 @@ import urllib.request
 
 import logging
 
-# Auto-detect virtual environment if required dependencies are missing
 try:
     import numpy as np
     import onnxruntime
@@ -60,13 +59,9 @@ except ImportError:
     print(json.dumps({"type": "error", "message": msg}), flush=True)
     sys.exit(1)
 
-
-# ---------------------------------------------------------------- config
 STREAM_BASE = "http://127.0.0.1:5092/v1/audio/stream"
 MIC_SAMPLE_RATE = 16000
 MIC_CHUNK_SAMPLES = 512          # silero VAD frame size
-# Input device: read from the config file (the panel's dropdown writes it),
-# so the user can switch mic <-> monitor live from the UI. None = default.
 MIC_DEVICE = None
 MIC_DEVICE_FILE = os.path.expanduser("~/.local/share/tts-read/mic_device.conf")
 device_requested = None   # pending device swap requested by the watcher thread
@@ -77,37 +72,18 @@ stream_started_at = None   # when the current InputStream opened (transient guar
 SILERO_ONNX = os.path.expanduser("~/Workspace/ai/stt/parakeet-python/models/silero_vad.onnx")
 COMMIT_FILE = "/tmp/stt_dictate_commit.txt"
 
-# VAD hysteresis (from voice_call components.py)
-# THRESHOLD_ON 0.8 -> 0.5 (2026-09-02): on the AirPods HFP mic, real speech can
-# hover between THRESHOLD_OFF (0.15) and 0.8 -- a dead band that leaves the
-# upload gate shut while the user IS talking (12:04 session: flushes fired
-# every 2s for the last 10s while text froze at 334 chars -> tail words were
-# dropped client-side, never uploaded). 0.5 widens the reopen gate.
 THRESHOLD_ON = 0.5    # silero probability gate to (re)open chunk uploads
 THRESHOLD_OFF = 0.15
-# RMS floor: silero misclassifies the monitor source's noise floor as speech
-# (e.g. "Thank you." from 0.2 RMS ambient). Real speech/monitor audio is
-# louder; below this level we refuse silero's speech verdict.
 RMS_FLOOR = 0.02
 REQUIRED_START_FRAMES = 2        # ~64ms speech to start
 REQUIRED_STOP_FRAMES = 6         # ~200ms silence to stop
-# SILENCE_TIMEOUT_S 0.8 -> 2.5 (2026-09-02): 0.8s cut uploads during short
-# filler/breath pauses mid-monologue, so chunks of speech between them were
-# never uploaded (same 12:04 session: two frozen plateaus, 13s + 10s).
-# 2.5s keeps short gaps inside the upload stream; cost is ~2 extra chunk
-# transcribes per pause (server already transcribes ~1/s during speech).
 SILENCE_TIMEOUT_S = 2.5          # trailing silence -> trigger preview flush
 
-# Streaming: ~1s of 16k s16le mono per chunk; poll the partial at 0.3s
 CHUNK_INTERVAL_BYTES = 16000 * 2
 POLL_INTERVAL_S = 0.3
 
-# Debug: log EVERY intermediate transcript version (server partial and
-# displayed text) so we can trace dedup/trimming. Create
-# /tmp/stt_dictate_debug to enable (checked per poll, no restart).
 DEBUG_TRANSCRIPT = os.path.exists("/tmp/stt_dictate_debug")
 
-# ---------------------------------------------------------------- logging
 LOG_FILE = os.path.expanduser("~/.local/share/tts-read/stt_dictate.log")
 
 logging.basicConfig(
@@ -119,8 +95,6 @@ logging.basicConfig(
 
 log = logging.getLogger("stt_dictate")
 
-
-# ---------------------------------------------------------------- state
 rms = 0.0
 transcript = ""           # live display text (accumulates across utterances)
 final_text = ""          # accumulated final text, typed at the end
@@ -131,29 +105,19 @@ flush_lock = threading.Lock()
 cancel = threading.Event()
 shutdown = threading.Event()
 committing = False   # True while a commit (finalize) is in flight: SIGTERM must
-                     # NOT kill the sidecar mid-commit or the paste is lost
 state_lock = threading.Lock()
 session_id = None                # streaming session (one per Super+T dictation)
 chunk_acc = bytearray()          # local 1s accumulation of s16le PCM
 chunk_in_flight = False          # True while a chunk upload thread is in flight
 sending = False                  # only True after VAD detects speech: at stream
-                                 # open, the monitor's leftover buffer/transient
-                                 # must NOT be sent as a phantom chunk.
 vad_state = None                 # silero hidden state (numpy array)
 speech_seen = False              # has any speech been detected this session?
 last_speech_time = time.time()
 consecutive_frames = 0
 speech_state = False
-# Gate telemetry (2026-09-02): the 12:04 drop-out was diagnosable only by
-# inference (flush cadence while text froze). Log RMS + silero prob ~1/s
-# while the upload gate is CLOSED but audio energy is present, so the next
-# incident shows directly whether speech sat in the VAD dead band (client
-# fixable) or the audio never arrived (transport problem, e.g. SCO corruption).
 last_gate_log_time = 0.0
 
-# ---------------------------------------------------------------- silero VAD
 _silero_torch = None
-
 
 def get_silero():
     """Use the SAME torch.hub silero as voice_call (proven, cached locally).
@@ -166,7 +130,6 @@ def get_silero():
         )
     return _silero_torch
 
-
 def vad_probability(frame: np.ndarray) -> float:
     """frame: float32 [-1,1], 512 samples. Returns speech probability."""
     global vad_state
@@ -178,11 +141,9 @@ def vad_probability(frame: np.ndarray) -> float:
         out, vad_state = out
     return float(out[0][0])
 
-
 def reset_vad():
     global vad_state
     vad_state = None
-
 
 def is_speech(frame: np.ndarray) -> bool:
     """Hysteresis state machine (ported from voice_call SileroVADDetector).
@@ -195,24 +156,12 @@ def is_speech(frame: np.ndarray) -> bool:
     global consecutive_frames, speech_state, last_gate_log_time
     prob = vad_probability(frame)
     prob_before = prob   # raw model verdict, before the RMS-floor override
-    # RMS floor: if the actual signal is too quiet, it's noise -- override
-    # silero's verdict regardless of its probability.
     r = float(np.sqrt(np.mean(frame ** 2)))
     if r < RMS_FLOOR:
         prob = 0.0
-    # stream-open transient: ignore VAD for the first ~0.5s after the stream
-    # opens (device pop/click can look like a 0.2 RMS utterance, and silero
-    # hallucinates "Thank you." from it).
     if stream_started_at and time.time() - stream_started_at < 0.5:
         prob = 0.0
     if not speech_state:
-        # Counter update rule (2026-09-02): the old rule decremented on ANY
-        # frame below THRESHOLD_ON, so silero's per-frame prob oscillation on
-        # the BT mic (0.99 <-> 0.2 on adjacent 32ms frames, see GATE telemetry
-        # 15:40 session: gate closed for 33s of continuous speech) made +1/-1
-        # alternate and the counter NEVER reached REQUIRED_START_FRAMES.
-        # New rule: dead-band frames (THRESHOLD_OFF..THRESHOLD_ON) HOLD the
-        # counter; only real silence (< THRESHOLD_OFF) resets it.
         if prob > THRESHOLD_ON:
             consecutive_frames = min(consecutive_frames + 1, REQUIRED_START_FRAMES)
         elif prob < THRESHOLD_OFF:
@@ -220,9 +169,6 @@ def is_speech(frame: np.ndarray) -> bool:
         if consecutive_frames >= REQUIRED_START_FRAMES:
             speech_state = True
             consecutive_frames = 0
-        # gate telemetry: closed gate + present energy = log it (~1/s).
-        # r is the POST-gain RMS of the frame; r > RMS_FLOOR means the mic
-        # delivered something above the noise floor while we're gated off.
         now = time.time()
         if r > RMS_FLOOR and now - last_gate_log_time >= 1.0:
             last_gate_log_time = now
@@ -240,14 +186,12 @@ def is_speech(frame: np.ndarray) -> bool:
             consecutive_frames = 0
     return speech_state
 
-
 def _stream_channels(device) -> int:
     """Channel count for the InputStream: 2 (stereo cap). PipeWire nodes
     advertise up to 8ch (hesuvi) or 128ch (pipewire/default) and REJECT 1ch
     opens ("Invalid number of channels"); they accept a 2ch open, and the
     callback takes channel 0. 2 is the safe universal value."""
     return 2
-
 
 def _read_device_config() -> str:
     """Read the device choice from the config file ('' if absent/invalid).
@@ -258,7 +202,6 @@ def _read_device_config() -> str:
         return val
     except Exception:
         return ""
-
 
 def _config_device() -> object:
     """Parse the config file into a sounddevice device id or None.
@@ -274,19 +217,13 @@ def _config_device() -> object:
         return int(val)   # numeric index (legacy)
     except ValueError:
         pass
-    # name form: find the device whose name matches EXACTLY (case-insensitive).
-    # Substring matching is dangerous: "Mic__source" can match multiple USB
-    # devices, and indices shift between enumerations -- only an exact name
-    # uniquely identifies the intended device.
     import sounddevice as sd
     val_l = val.lower()
     for i, d in enumerate(sd.query_devices()):
         if d["name"].lower() == val_l:
             return i
-    # fallback: unique substring match (some names gain suffixes over time)
     matches = [i for i, d in enumerate(sd.query_devices()) if val_l in d["name"].lower()]
     return matches[0] if len(matches) == 1 else None
-
 
 def device_watcher() -> None:
     """Poll the config file; on change, request a device swap. The audio
@@ -302,15 +239,12 @@ def device_watcher() -> None:
             with state_lock:
                 cur_active = active_device
             if wanted == cur_active:
-                # config says the SAME device we already capture: no-op
                 log.info("device unchanged (%r), skipping swap", wanted)
                 continue
             device_requested = wanted
             _swap_requested_at = time.time()
             log.info("device change requested -> %r", device_requested)
 
-
-# ---------------------------------------------------------------- emit
 def emit(obj: dict) -> None:
     """Emit a JSON event to stdout (consumed by the quickshell panel).
 
@@ -325,20 +259,17 @@ def emit(obj: dict) -> None:
     except Exception:
         pass
 
-
 def set_state(state: str) -> None:
     global agent_state
     with state_lock:
         agent_state = state
     emit({"type": "update_agent_state", "state": state})
 
-
 def set_transcript(text: str) -> None:
     global transcript
     with state_lock:
         transcript = text
     emit({"type": "update_transcript", "text": text})
-
 
 def stable_transcript(prev: str, new: str) -> str:
     """Stabilize the live display: incremental ASR revises its hypothesis as
@@ -361,13 +292,9 @@ def stable_transcript(prev: str, new: str) -> str:
             break
     if n == 0:
         return new
-    # Show the stable prefix PLUS the newest word(s) of the current hypothesis
-    # (always display the live tail — never lag behind by dropping it).
     keep = min(n, len(nw) - 1) + 1 if len(nw) > n else n
     return " ".join(nw[:max(keep, 1)])
 
-
-# ---------------------------------------------------------------- streaming
 def stream_start() -> str:
     """POST /v1/audio/stream/start -> new session_id ('' on failure).
     Stores the id in the module global so the other helpers use it."""
@@ -382,7 +309,6 @@ def stream_start() -> str:
     except Exception as e:
         log.error("stream_start failed: %s", e)
         return ""
-
 
 def stream_chunk(data: bytes) -> str:
     """POST a raw s16le 16k mono PCM chunk; returns server partial_text."""
@@ -400,7 +326,6 @@ def stream_chunk(data: bytes) -> str:
         log.warning("chunk POST failed: %s", e)
         return ""
 
-
 def _send_chunk_guarded(data: bytes) -> None:
     """Upload one chunk off the audio thread; always clears the in-flight flag.
     State reflects activity: Transcribing while a chunk POST is in flight,
@@ -410,8 +335,6 @@ def _send_chunk_guarded(data: bytes) -> None:
         stream_chunk(data)
     finally:
         chunk_in_flight = False
-
-
 
 last_flush_time = 0.0
 
@@ -438,7 +361,6 @@ def _flush_and_update() -> None:
         with flush_lock:
             flush_in_flight -= 1
 
-
 def stream_status() -> dict:
     """GET the session's authoritative status dict ({} on failure).
 
@@ -463,7 +385,6 @@ def stream_status() -> dict:
         log.warning("status poll failed: %s", e)
         return {}
 
-
 def stream_finalize() -> str:
     """POST finalize; returns the full-buffer transcription ('' on failure)."""
     global session_id
@@ -477,17 +398,8 @@ def stream_finalize() -> str:
     except Exception:
         return ""
 
-
 display_text = ""          # displayed transcript (follows the server's authoritative text)
 last_committed_text = ""  # last committed_text seen (for change detection)
-
-# NOTE: the client used to re-derive stability from raw partials
-# (stable_transcript/prev_partial). The server now owns stability: it returns
-# an authoritative monotonic committed_text (parakeet-python ce8f134), so
-# poll_loop() trusts the server's composed string. stable_transcript() is kept
-# below as a documented fallback for backends without committed_text.
-
-
 
 def stream_flush() -> str:
     """POST /flush: end-of-utterance full-quality transcription.
@@ -520,7 +432,6 @@ def stream_flush() -> str:
             return ""
     return ""
 
-
 def poll_loop() -> None:
     """Every POLL_INTERVAL_S, GET status and grow the displayed transcript
     from the server's authoritative state. committed_text is append-only and
@@ -535,9 +446,6 @@ def poll_loop() -> None:
             if not st:
                 failures += 1
                 if failures >= 3:
-                    # server dead/restarted: session is gone; all further
-                    # work is silently lost. Tell the user instead of faking
-                    # a successful commit.
                     log.error("STT server unreachable (3 consecutive status failures)")
                     emit({"type": "error", "message": "STT server unreachable — dictation lost"})
                     os._exit(1)
@@ -546,9 +454,6 @@ def poll_loop() -> None:
             committed = st.get("committed_text", "")
             partial = st.get("partial_text", "")
             if committed or partial:
-                # Server's partial_text already includes committed_text as its
-                # prefix -> it IS the authoritative composed string. Defensive
-                # fallback (older/mixed servers): concatenate both.
                 if partial.startswith(committed):
                     display = partial
                 else:
@@ -558,17 +463,10 @@ def poll_loop() -> None:
                     log.info("POLL committed_text: %s", committed)
                     log.info("POLL partial_text:   %s", partial)
                     log.info("POLL display:        %s", display)
-                # Anti-flicker guard: do not let the live UI suddenly lose >15 chars
-                # during momentary server state transitions (re-alignment / flush race).
-                # Normal ASR provisional tail revisions only tweak 1-2 words.
                 if len(display) < len(display_text) - 15 and display_text:
                     time.sleep(POLL_INTERVAL_S)
                     continue
 
-                # UPDATE the display whenever the authoritative text CHANGES
-                # (grow OR shrink/correct): the flush replaces the provisional
-                # text with full-quality -- an append-only display would keep
-                # showing stale, wrong words forever.
                 if display != display_text:
                     if DEBUG_TRANSCRIPT:
                         log.info(">>> SHOWING %d chars: %s", len(display), display)
@@ -578,8 +476,6 @@ def poll_loop() -> None:
                 last_committed_text = committed
         time.sleep(POLL_INTERVAL_S)
 
-
-# ---------------------------------------------------------------- commit
 def commit(text: str) -> None:
     set_state("Committed")
     set_transcript(text)
@@ -589,33 +485,17 @@ def commit(text: str) -> None:
     time.sleep(0.3)  # let QML show the committed state
     os._exit(0)  # hard exit: called from a worker thread, sys.exit won't work
 
-
-# ---------------------------------------------------------------- audio callback
 def audio_callback(indata, frames, time_info, status):
     global rms, chunk_acc, chunk_in_flight, speech_seen, last_speech_time, speech_state, sending, device_requested
-    # live device swap: at a real pause (>=0.8s since last speech) -- or FORCED
-    # after 3s even mid-audio, so a continuous source (video playback) can
-    # still be switched without waiting for a quiet moment. The VAD/chunk
-    # state is reset on reopen, so a mid-utterance swap loses at most the
-    # current 1s chunk.
-    # (device swap is handled by the main loop: it checks device_requested,
-    # exits the `with` (closing the stream cleanly) and reopens with the new
-    # device. Raising from the callback left PortAudio in a broken state.)
-    # +18 dB gain (x8.0) with a hard clip guard: the BT headset mic captures
-    # quiet speech (raw peaks ~0.036, up to 0.19-0.27), so boost before VAD and
-    # RMS; np.clip keeps loud peaks from exceeding full scale / hard-clipping.
-    # take channel 0; indata may be (frames, ch) for multi-channel monitors
     mono = indata[:, 0] if indata.ndim > 1 else indata
     boosted = np.clip(mono * 8.0, -1.0, 1.0)   # +18dB, clip-protected
     pcm16 = (boosted * 32767).astype(np.int16)
     frame = boosted.astype(np.float32)
 
-    # RMS for the waveform
     r = float(np.sqrt(np.mean(frame ** 2)))
     rms = r
     emit({"type": "update_audio", "rms": r})
 
-    # VAD on the first 512 samples (silero expects fixed-size frames)
     if len(frame) >= MIC_CHUNK_SAMPLES:
         speaking = is_speech(frame[:MIC_CHUNK_SAMPLES])
         if speaking:
@@ -627,25 +507,18 @@ def audio_callback(indata, frames, time_info, status):
         elif speech_seen and not commit_now.is_set() and not cancel.is_set():
             if time.time() - last_speech_time > SILENCE_TIMEOUT_S:
                 set_state("Listening")  # idle: no speech detected
-                # end-of-utterance: flush the provisional tail so the preview
-                # snaps to full-buffer quality (== what commit will type).
                 threading.Thread(target=_flush_and_update, daemon=True).start()
 
     data = b""
     if not commit_now.is_set() and not cancel.is_set():
         with state_lock:
             chunk_acc.extend(pcm16.tobytes())
-            # One in-flight upload at a time: while a chunk is uploading, keep
-            # accumulating (no clear) so the next flush coalesces all buffered
-            # audio instead of dropping it or piling up threads.
             if len(chunk_acc) >= CHUNK_INTERVAL_BYTES and not chunk_in_flight:
                 data = bytes(chunk_acc)
                 chunk_acc.clear()
                 chunk_in_flight = True
         if data:
-            # upload off the audio thread; the callback must never block
             threading.Thread(target=_send_chunk_guarded, args=(data,), daemon=True).start()
-
 
 def _do_commit() -> None:
     """Commit worker: runs on a background thread so signal handlers only set
@@ -662,17 +535,11 @@ def _do_commit() -> None:
         stream_chunk(data)
     committing = True
     try:
-        # wait (bounded) for any in-flight flush: its flushed_upto makes
-        # the finalize fast-path accurate. os._exit right after would
-        # otherwise kill it and lose the flushed state.
         for _ in range(50):   # up to 5s
             with flush_lock:
                 if flush_in_flight == 0:
                     break
             time.sleep(0.1)
-        # also wait for an in-flight CHUNK upload (H4): the last ~1s of audio
-        # may still be POSTing; finalize deletes the session and the chunk
-        # would 404, losing the user's final words.
         for _ in range(30):   # up to 3s
             with state_lock:
                 in_flight = chunk_in_flight
@@ -690,16 +557,10 @@ def _do_commit() -> None:
         committing = False
         os._exit(0)
 
-
 def finish_on_signal(signum, frame):
     if signum == signal.SIGUSR1:
-        # manual commit (Super+T while recording): run the commit on a worker
-        # thread and return IMMEDIATELY -- never block in a signal handler.
         threading.Thread(target=_do_commit, daemon=True).start()
     elif signum == signal.SIGINT or signum == signal.SIGTERM:
-        # cancel / panel closed: exit WITHOUT committing (✕ button, focus loss)
-        # BUT if a commit is in flight (finalize running), wait for it -- the
-        # panel closing (Process stop -> SIGTERM) must not abort the commit.
         if committing:
             for _ in range(100):       # wait up to ~10s for the finalize
                 if not committing:
@@ -713,7 +574,6 @@ def finish_on_signal(signum, frame):
         set_state("Cancelled")
         emit({"type": "cancelled"})
         os._exit(0)
-
 
 def _stdin_eof_watcher() -> None:
     """Exit when stdin closes (parent gone). The QML Process owns our stdin;
@@ -732,26 +592,18 @@ def _stdin_eof_watcher() -> None:
         log.info("stdin EOF (panel gone) — exiting")
         os._exit(0)
 
-
-# ---------------------------------------------------------------- main
 def main():
     global session_id, device_requested, active_device, fallback_device
     signal.signal(signal.SIGUSR1, finish_on_signal)
     signal.signal(signal.SIGINT, finish_on_signal)
     signal.signal(signal.SIGTERM, finish_on_signal)
     reset_vad()
-    # M8: preload the VAD model BEFORE the InputStream opens -- the first
-    # audio frame would otherwise trigger a multi-second torch.hub load
-    # (network/fs I/O) INSIDE the real-time PortAudio callback (underruns;
-    # raises -> stream dies if uncached).
     try:
         get_silero()
         log.info("silero VAD preloaded")
     except Exception as e:
         log.error("silero preload failed: %s", e)
 
-    # ONE streaming session per dictation: created up front, fed ~1s chunks
-    # from the audio callback, finalized on Super+T commit.
     session_id = stream_start()
     if not session_id:
         log.error("stream_start failed (STT server up?)")
@@ -760,9 +612,6 @@ def main():
         sys.exit(1)
     threading.Thread(target=poll_loop, daemon=True).start()
     threading.Thread(target=device_watcher, daemon=True).start()
-    # M2: orphan guard -- if the panel/quickshell dies, our stdout pipe
-    # closes; exit cleanly instead of capturing forever (mic stays hot, the
-    # server session never idles out).
     threading.Thread(target=_stdin_eof_watcher, daemon=True).start()
     set_state("Listening")
 
@@ -785,11 +634,6 @@ def main():
                 callback=audio_callback,
             ):
                 while not shutdown.is_set() and not cancel.is_set():
-                    # device change requested? EXIT cleanly (rc 0). The panel
-                    # respawns a fresh sidecar which reads the new config.
-                    # In-place stream swap hangs on some PipeWire devices
-                    # (PortAudio close blocks forever) -- a fresh process is
-                    # the robust path.
                     if device_requested is not None:
                         req = device_requested
                         if (time.time() - last_speech_time > SILENCE_TIMEOUT_S
@@ -799,9 +643,6 @@ def main():
                             os._exit(0)
                     time.sleep(0.1)
         except Exception as e:
-            # A reopen (device change) or stream error failed. If we have a
-            # fallback device and this isn't the same one, revert to it and
-            # keep going; otherwise emit the error and exit.
             if fallback_device is not None and device != fallback_device:
                 log.warning("stream on %r failed (%s) -- reverting to %r",
                             device, e, fallback_device)
@@ -816,8 +657,6 @@ def main():
                 continue   # retry the loop with the fallback device
             emit({"type": "error", "message": str(e)})
             sys.exit(1)
-    # fallthrough: committed -> the commit() thread called sys.exit(0)
-
 
 if __name__ == "__main__":
     main()

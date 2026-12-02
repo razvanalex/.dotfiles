@@ -48,15 +48,10 @@ HELP = [
     ("q", "quit"),
 ]
 
-
-# --------------------------------------------------------------------------- #
-# endpoint
-# --------------------------------------------------------------------------- #
 def http_json(endpoint, path, method="GET", timeout=5):
     req = urllib.request.Request(endpoint + path, method=method)
     with urllib.request.urlopen(req, timeout=timeout) as resp:
         return json.loads(resp.read().decode())
-
 
 def metric_rows(snapshot):
     """[(provider_name, group_name|None, metric)] in endpoint order."""
@@ -74,11 +69,9 @@ def metric_rows(snapshot):
                 rows.append((name, None, m))
     return rows
 
-
 def provider_errors(snapshot):
     return [(p.get("id") or "?", p["error"])
             for p in (snapshot or {}).get("providers", []) or [] if p.get("error")]
-
 
 def fmt_seconds(seconds):
     """Same shape as the shell's formatReset: '2d 17h' / '3h 1m' / '27m'."""
@@ -90,7 +83,6 @@ def fmt_seconds(seconds):
     if hours > 0:
         return f"{hours}h {mins}m"
     return f"{mins}m"
-
 
 def remaining_seconds(metric, updated_at, now=None):
     """Seconds until the window resets, resolved live from either field."""
@@ -110,13 +102,11 @@ def remaining_seconds(metric, updated_at, now=None):
             return None
     return None
 
-
 def row_detail(metric, updated_at, now=None):
     """`detail` wins (parity with the popup); otherwise a live countdown."""
     if metric.get("detail"):
         return metric["detail"]
     return fmt_seconds(remaining_seconds(metric, updated_at, now))
-
 
 def age_text(updated_at, now=None):
     now = now if now is not None else time.time()
@@ -129,7 +119,6 @@ def age_text(updated_at, now=None):
         return f"{age // 60}m ago"
     return f"{age // 3600}h {(age % 3600) // 60}m ago"
 
-
 def level_pair(percentage, alarm):
     """0 ok / 1 warn / 2 hot, matching the popup's alarm colouring."""
     if percentage is None:
@@ -140,10 +129,6 @@ def level_pair(percentage, alarm):
         return 1
     return 0
 
-
-# --------------------------------------------------------------------------- #
-# background readers
-# --------------------------------------------------------------------------- #
 class EndpointClient:
     """Holds the latest snapshot, connection state and health, from two threads."""
 
@@ -163,7 +148,6 @@ class EndpointClient:
         self.note_at = 0.0
         self._stop = threading.Event()
 
-    # ---- shared state helpers ----
     def _set(self, **kw):
         with self.lock:
             for key, value in kw.items():
@@ -184,7 +168,6 @@ class EndpointClient:
         else:
             self.note(f"not queued: {answer.get('reason', 'already fresh')}")
 
-    # ---- fallbacks (never a scrape) ----
     def _load_file(self):
         try:
             with open(self.state_path) as fh:
@@ -228,7 +211,6 @@ class EndpointClient:
                             continue
                         if msg.get("type") == "providers":
                             snap = {k: v for k, v in msg.items() if k != "type"}
-                            # the round landed: retire the queued spinner and note
                             self._set(snapshot=snap, source="stream", connected=True,
                                       refreshing=False, pending_since=0.0,
                                       status_note="", note_at=0.0)
@@ -249,14 +231,9 @@ class EndpointClient:
                 pass
             self._stop.wait(15.0)
 
-
-# --------------------------------------------------------------------------- #
-# TUI
-# --------------------------------------------------------------------------- #
 PAIRS = {"ok": 1, "warn": 2, "hot": 3, "dim": 4, "accent": 5, "err": 6}
 PALETTE = {"ok": curses.COLOR_GREEN, "warn": curses.COLOR_YELLOW, "hot": curses.COLOR_RED,
            "dim": curses.COLOR_CYAN, "accent": curses.COLOR_MAGENTA, "err": curses.COLOR_RED}
-
 
 def init_colors():
     """Use the terminal's own background so the theme shows through."""
@@ -269,7 +246,6 @@ def init_colors():
         return False
     return curses.has_colors()
 
-
 class Tui:
     def __init__(self, client, alarm):
         self.client = client
@@ -279,7 +255,6 @@ class Tui:
         self.show_errors = False
         self.color = False
 
-    # ---- small drawing helpers ----
     def attr(self, name, extra=0):
         return curses.color_pair(PAIRS[name]) | extra if self.color else extra
 
@@ -298,7 +273,6 @@ class Tui:
         self.put(window, y, x + full, BAR_CHARS[1] * (width - full), self.attr("dim") | curses.A_DIM,
                  width - full)
 
-    # ---- sections ----
     def header(self, window, width, height):
         snap = self.client.snapshot or {}
         with self.client.lock:
@@ -346,7 +320,6 @@ class Tui:
         bar_w = max(12, min(38, width - 14 - 6 - widest - 4))
         label_w = 12               # fits "Completions"
 
-        # one flat list of head/metric items so scrolling is a plain slice
         items, last = [], None
         for (name, group, metric), detail in zip(rows, details):
             if (name, group) != last:
@@ -484,7 +457,6 @@ class Tui:
                 except curses.error:
                     pass
 
-
 def cmd_tui(args):
     client = EndpointClient(args.endpoint, args.state_file, args.alarm)
     client.start()
@@ -494,29 +466,21 @@ def cmd_tui(args):
         client.stop()
     return 0
 
-
-# --------------------------------------------------------------------------- #
-# non-TUI subcommands
-# --------------------------------------------------------------------------- #
 def cmd_json(args):
     print(json.dumps(http_json(args.endpoint, "/usage.json"), indent=1))
     return 0
-
 
 def cmd_limits(args):
     print(json.dumps(http_json(args.endpoint, "/usage-limits"), indent=1))
     return 0
 
-
 def cmd_health(args):
     print(json.dumps(http_json(args.endpoint, "/health"), indent=1))
     return 0
 
-
 def cmd_refresh(args):
     print(json.dumps(http_json(args.endpoint, "/refresh", method="POST"), indent=1))
     return 0
-
 
 def cmd_watch(args):
     req = urllib.request.Request(args.endpoint + "/stream")
@@ -548,7 +512,6 @@ def cmd_watch(args):
                 print(line, flush=True)
     return 0
 
-
 def build_parser():
     ap = argparse.ArgumentParser(
         prog="aiusage", description="terminal client for the local aiusage endpoint",
@@ -571,7 +534,6 @@ def build_parser():
     watch.add_argument("--quiet", action="store_true", help="hide heartbeat pings")
     return ap
 
-
 def main():
     args = build_parser().parse_args()
     handlers = {"json": cmd_json, "limits": cmd_limits, "health": cmd_health,
@@ -583,7 +545,6 @@ def main():
         return 2
     except KeyboardInterrupt:
         return 0
-
 
 if __name__ == "__main__":
     sys.exit(main())

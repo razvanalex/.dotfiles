@@ -32,7 +32,6 @@ except ImportError:
         sys.path.insert(0, _vc_src)
     from voice_call import tts_filter
 
-# --- Configuration ---
 COSYVOICE_BASE = (
     os.environ.get("COSYVOICE_BASE")
     or os.environ.get("COSYVOICE_URL")
@@ -49,18 +48,12 @@ PROMPT_TEXT = "希望你以后能够做的比我还好呦。"
 OUTPUT_DIR = "/tmp/.tts-read"
 LINE_NUMBER_RE = re.compile(r"^(\s*)\d{3}\b\s*")
 
-# Daemon mode: set by stream_and_play_tts so a STOP can kill the active player
-# and abort the in-flight HTTP stream from another thread.
 _active_player = None
 _active_response = None
-
-# --- Helpers ---
-
 
 def ensure_output_dir():
     """Create the output directory if it doesn't exist."""
     os.makedirs(OUTPUT_DIR, exist_ok=True)
-
 
 def is_terminal_window():
     """Detect if the active window is a terminal emulator.
@@ -68,7 +61,6 @@ def is_terminal_window():
     Uses hyprctl (for Hyprland) or xdotool (for X11) to check the active
     window's class and title against common terminal emulator identifiers.
     """
-    # Under Hyprland:
     if os.environ.get("HYPRLAND_INSTANCE_SIGNATURE"):
         try:
             res = subprocess.run(
@@ -100,7 +92,6 @@ def is_terminal_window():
         except Exception:
             pass
 
-    # Under X11:
     if os.environ.get("DISPLAY"):
         try:
             res = subprocess.run(
@@ -132,7 +123,6 @@ def is_terminal_window():
 
     return False
 
-
 def simulate_copy_shortcut():
     """Simulate pressing Ctrl+C using available system tools.
 
@@ -146,7 +136,6 @@ def simulate_copy_shortcut():
     if is_terminal_window():
         return
 
-    # Method 1: hyprctl (for Hyprland)
     if os.environ.get("HYPRLAND_INSTANCE_SIGNATURE"):
         try:
             res = subprocess.run(
@@ -161,7 +150,6 @@ def simulate_copy_shortcut():
         except Exception:
             pass
 
-    # Method 2: wtype (Wayland virtual keyboard)
     try:
         subprocess.run(
             ["wtype", "-M", "ctrl", "-k", "c", "-m", "ctrl"],
@@ -174,7 +162,6 @@ def simulate_copy_shortcut():
     except Exception:
         pass
 
-    # Method 3: xdotool (X11 / XWayland fallback)
     try:
         subprocess.run(
             ["xdotool", "key", "ctrl+c"],
@@ -187,7 +174,6 @@ def simulate_copy_shortcut():
     except Exception:
         pass
 
-
 def get_text_from_clipboard():
     """Read text from the system clipboard.
 
@@ -195,10 +181,8 @@ def get_text_from_clipboard():
     current window to the clipboard. Then tries primary selection first, and falls
     back to the regular clipboard.
     """
-    # Simulate pressing Ctrl+C to copy selected text in the active window
     simulate_copy_shortcut()
 
-    # Try primary selection first (highlight → select)
     result = subprocess.run(
         ["wl-paste", "--no-newline", "--primary"],
         capture_output=True,
@@ -207,7 +191,6 @@ def get_text_from_clipboard():
     )
     if result.returncode == 0 and result.stdout:
         text = result.stdout
-        # Copy to the regular clipboard automatically
         try:
             subprocess.run(
                 ["wl-copy"],
@@ -222,7 +205,6 @@ def get_text_from_clipboard():
             )
         return text
 
-    # Fall back to regular clipboard (Ctrl+C)
     result = subprocess.run(
         ["wl-paste", "--no-newline"],
         capture_output=True,
@@ -232,13 +214,11 @@ def get_text_from_clipboard():
     if result.returncode == 0 and result.stdout:
         return result.stdout
 
-    # Neither worked
     print("Error: Nothing is copied.", file=sys.stderr)
     print(
         "  Highlight text and press the keybinding, or Ctrl+C to copy.", file=sys.stderr
     )
     sys.exit(1)
-
 
 def get_text_from_stdin():
     """Read text from stdin (piped input)."""
@@ -247,7 +227,6 @@ def get_text_from_stdin():
     except KeyboardInterrupt:
         print("\nInterrupted.", file=sys.stderr)
         sys.exit(130)
-
 
 def get_text(args):
     """Get input text from the appropriate source.
@@ -262,7 +241,6 @@ def get_text(args):
             return get_text_from_stdin()
         return " ".join(args)
 
-    # Check if data is being piped into stdin
     if not sys.stdin.isatty():
         try:
             r, _, _ = select.select([sys.stdin], [], [], 0.0)
@@ -271,9 +249,7 @@ def get_text(args):
         except Exception:
             pass
 
-    # Default: read from clipboard.
     return get_text_from_clipboard()
-
 
 def get_registered_speakers():
     """Get list of registered speaker names from the server."""
@@ -287,7 +263,6 @@ def get_registered_speakers():
     except Exception:
         pass
     return []
-
 
 def ensure_speaker_registered(voice_name=None):
     """Register the speaker if not already present on the server."""
@@ -317,7 +292,6 @@ def ensure_speaker_registered(voice_name=None):
     audio_path = PROMPT_AUDIO
     text_val = PROMPT_TEXT
 
-    # Check for custom voice files matching the voice name in standard search directories
     search_dirs = [
         os.path.expanduser("~/Workspace/ai/tts/cosyvoice3/asset"),
         os.path.expanduser("~/Workspace/ai/chatterbox/voices"),
@@ -411,7 +385,6 @@ def ensure_speaker_registered(voice_name=None):
             file=sys.stderr,
         )
 
-
 def convert_pcm_to_audio(pcm_path, dest_path):
     """Convert raw PCM audio to the target format (MP3 or WAV) using ffmpeg."""
     ext = os.path.splitext(dest_path)[1].lower()
@@ -453,7 +426,6 @@ def convert_pcm_to_audio(pcm_path, dest_path):
             dest_path,
         ]
     else:
-        # Default to WAV
         print(
             f"Warning: Unknown extension '{ext}'. Defaulting to WAV encoding.",
             file=sys.stderr,
@@ -486,7 +458,6 @@ def convert_pcm_to_audio(pcm_path, dest_path):
         print(f"Warning: Failed to convert PCM to target format: {e}", file=sys.stderr)
         os.rename(pcm_path, dest_path)
 
-
 def stream_and_play_tts(
     text, play=True, dest_path=None, voice=None, stop_flag=None, instruction=None
 ):
@@ -506,7 +477,6 @@ def stream_and_play_tts(
         filename = f"tts_{timestamp}.mp3"
         filepath = os.path.join(OUTPUT_DIR, filename)
 
-    # Check for available player (prefer mpv for reliable audio device output)
     player = None
     if play:
         for p in ["mpv", "ffplay"]:
@@ -528,7 +498,6 @@ def stream_and_play_tts(
                 file=sys.stderr,
             )
 
-    # Spawn the player process
     player_proc = None
     if play and player:
         if player == "mpv":
@@ -570,14 +539,9 @@ def stream_and_play_tts(
             )
             player_proc = None
 
-    # Register the active player + response for daemon-mode STOP (another thread)
     global _active_player
     _active_player = player_proc
 
-    # Speaker registration is pre-loaded on cosyvoice-server startup
-    # ensure_speaker_registered(voice)
-
-    # Try to fetch model ID dynamically from /v1/models
     model_id = None
     try:
         req_models = urllib.request.Request(f"{COSYVOICE_BASE}/v1/models", method="GET")
@@ -657,24 +621,17 @@ def stream_and_play_tts(
     total_bytes = 0
     first_byte_time = None
 
-    # Read streaming chunks, write to file and player stdin
     try:
         with open(temp_pcm_path, "wb") as f:
             while True:
                 try:
                     chunk = response.read(4096)
                 except (http.client.IncompleteRead, AttributeError, OSError) as e:
-                    # AttributeError: response was closed by a concurrent STOP
-                    # (HTTPResponse.close() nulls fp). Treat as stream end.
                     chunk = getattr(e, "partial", b"")
                 if not chunk:
                     break
 
                 if stop_flag is not None and stop_flag.is_set():
-                    # Stop requested: keep DRAINING the connection (the server
-                    # must finish its generation naturally — aborting it
-                    # mid-stream SIGABRTs cosyvoice-server), but discard the
-                    # audio and don't write to the player or the file.
                     continue
 
                 if first_byte_time is None:
@@ -692,7 +649,6 @@ def stream_and_play_tts(
                         player_proc.stdin.write(chunk)
                         player_proc.stdin.flush()
                     except (OSError, ValueError):
-                        # Player stdin closed (player finished early or exited)
                         try:
                             player_proc.stdin.close()
                         except Exception:
@@ -723,11 +679,9 @@ def stream_and_play_tts(
         file=sys.stderr,
     )
 
-    # Close player stdin and wait for playback to finish
     if player_proc:
         if player_proc.stdin:
             try:
-                # Feed 80ms of silence (3840 bytes @ 24kHz 16-bit mono) to flush player audio buffer cleanly
                 player_proc.stdin.write(b"\x00" * 3840)
                 player_proc.stdin.flush()
             except (OSError, ValueError):
@@ -743,7 +697,6 @@ def stream_and_play_tts(
             player_proc.terminate()
             player_proc.wait()
 
-    # Convert the cached PCM to the final file using ffmpeg
     if os.path.exists(temp_pcm_path):
         convert_pcm_to_audio(temp_pcm_path, filepath)
         try:
@@ -753,7 +706,6 @@ def stream_and_play_tts(
 
     print(f"Saved: {filepath}", file=sys.stderr)
     print("Done.", file=sys.stderr)
-
 
 def daemon_main():
     """Run as a persistent warm daemon: preload normalizers, serve a unix socket.
@@ -772,7 +724,6 @@ def daemon_main():
 
     SOCK_PATH = "/tmp/tts-read.sock"
 
-    # Preload normalizers once (the ~500ms cost)
     print("Preloading wetext normalizers...", file=sys.stderr)
     t0 = time.perf_counter()
     try:
@@ -806,7 +757,6 @@ def daemon_main():
                 p.terminate()
             except Exception:
                 pass
-        # NOTE: deliberately NOT closing _active_response here.
 
     def speak(text):
         nonlocal worker
@@ -817,11 +767,6 @@ def daemon_main():
         if not text.strip():
             return
 
-        # If something is playing (or a previous worker is still draining the
-        # server stream), wait for it to FULLY finish before starting a new
-        # request. The cosyvoice-server crashes (GGML_ASSERT "Failed to sample
-        # token") when a new /v1/audio/speech request starts while the previous
-        # generation is still winding down — strict serialization is required.
         if state.get("playing") or (worker and worker.is_alive()):
             stop_active()
             if worker and worker.is_alive():
@@ -882,10 +827,6 @@ def daemon_main():
                         conn.sendall(b'{"ok": true}')
                     elif cmd == "stop":
                         stop_active()
-                        # Note: state["playing"] stays true until the worker
-                        # thread's finally block runs (the drain completes).
-                        # This keeps status truthful and forces the next speak
-                        # to wait for the server to fully wind down.
                         conn.sendall(b'{"ok": true}')
                     elif cmd == "status":
                         with state_lock:
@@ -901,20 +842,15 @@ def daemon_main():
                     else:
                         conn.sendall(b'{"ok": false, "error": "unknown cmd"}')
                 except OSError:
-                    # Client disconnected mid-reply (e.g. it timed out or died).
-                    # Never let a client-side error kill the daemon.
                     pass
-
 
 def main():
     args = sys.argv[1:]
 
-    # Daemon mode: persistent warm process (see daemon_main docstring)
     if args and args[0] == "--daemon":
         daemon_main()
         sys.exit(0)
 
-    # Handle file mode for integration with tools like Hermes/Chatterbox
     if args and args[0] == "--file-mode":
         if len(args) < 3:
             print(
@@ -945,14 +881,12 @@ def main():
         stream_and_play_tts(text, play=False, dest_path=output_path, voice=voice)
         sys.exit(0)
 
-    # Get input text
     text = get_text(args)
 
     if not text or not text.strip():
         print("Error: No text to read.", file=sys.stderr)
         sys.exit(1)
 
-    # Extract emotion tag before preprocessing so brackets are preserved for instruction mapping
     clean_text, _, instruction = tts_filter.extract_emotion(text)
     text = tts_filter.preprocess(clean_text)
 
@@ -960,9 +894,7 @@ def main():
         print("Error: Text became empty after cleaning.", file=sys.stderr)
         sys.exit(1)
 
-    # Stream to player and save
     stream_and_play_tts(text, instruction=instruction)
-
 
 if __name__ == "__main__":
     main()

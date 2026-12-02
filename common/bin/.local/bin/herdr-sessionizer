@@ -4,17 +4,14 @@ set -eo pipefail
 CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/tmux-sessionizer"
 CONFIG_FILE="$CONFIG_DIR/tmux-sessionizer.conf"
 
-# Fallback / additional herdr config
 HERDR_CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/herdr-sessionizer"
 HERDR_CONFIG_FILE="$HERDR_CONFIG_DIR/herdr-sessionizer.conf"
 
 if [[ -f "$CONFIG_FILE" ]]; then
-    # shellcheck disable=SC1090
     source "$CONFIG_FILE"
 fi
 
 if [[ -f "$HERDR_CONFIG_FILE" ]]; then
-    # shellcheck disable=SC1090
     source "$HERDR_CONFIG_FILE"
 fi
 
@@ -55,14 +52,12 @@ while [[ "$#" -gt 0 ]]; do
     shift
 done
 
-# Default search paths if not defined
 [[ -n "${TS_SEARCH_PATHS[*]}" ]] || TS_SEARCH_PATHS=(~/ ~/personal ~/personal/dev/env/.config)
 if [[ ${#TS_EXTRA_SEARCH_PATHS[@]} -gt 0 ]]; then
     TS_SEARCH_PATHS+=("${TS_EXTRA_SEARCH_PATHS[@]}")
 fi
 
 find_dirs() {
-    # 1. Active Herdr workspaces
     if command -v herdr &>/dev/null; then
         local ws_json
         ws_json=$(herdr workspace list 2>/dev/null || true)
@@ -71,7 +66,6 @@ find_dirs() {
         fi
     fi
 
-    # 2. Filesystem search paths
     for entry in "${TS_SEARCH_PATHS[@]}"; do
         local path depth
         if [[ "$entry" =~ ^([^:]+):([0-9]+)$ ]]; then
@@ -82,7 +76,6 @@ find_dirs() {
             depth="${TS_MAX_DEPTH:-1}"
         fi
 
-        # Expand ~
         path="${path/#\~/$HOME}"
 
         if [[ -d "$path" ]]; then
@@ -99,7 +92,6 @@ fi
 
 [[ -z "$selected" ]] && exit 0
 
-# Check if selected an existing Herdr workspace
 if [[ "$selected" =~ ^\[HERDR\]\ (.+)$ ]]; then
     target_label="${BASH_REMATCH[1]}"
     ws_id=$(herdr workspace list 2>/dev/null | jq -r --arg lbl "$target_label" '.result.workspaces[]? | select(.label == $lbl) | .workspace_id' | head -n 1)
@@ -109,11 +101,9 @@ if [[ "$selected" =~ ^\[HERDR\]\ (.+)$ ]]; then
     fi
 fi
 
-# Normalize selected directory path
 selected_dir="${selected/#\~/$HOME}"
 selected_name=$(basename "$selected_dir" | tr . _)
 
-# Check if a Herdr workspace already exists for this label
 existing_ws_id=$(herdr workspace list 2>/dev/null | jq -r --arg lbl "$selected_name" '.result.workspaces[]? | select(.label == $lbl) | .workspace_id' | head -n 1)
 
 if [[ -n "$existing_ws_id" ]]; then
@@ -123,6 +113,5 @@ else
 fi
 
 if [[ -n "$session_cmd" ]]; then
-    # If a session command was requested, run it in the target directory
     eval "$session_cmd" &
 fi

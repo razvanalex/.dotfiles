@@ -1,12 +1,9 @@
 #!/bin/bash
-# /* ---- 💫 https://github.com/JaKooLit 💫 ---- */  ##
-# Screenshots scripts
 
 iDIR="$HOME/.config/swaync/icons"
 sDIR="$HOME/.config/hypr/scripts"
 notify_cmd_shot="notify-send -h string:x-canonical-private-synchronous:shot-notify -u low -i ${iDIR}/picture.png"
 
-# Screenshot annotation editor (override with SHOT_EDITOR=satty|swappy)
 shot_editor="${SHOT_EDITOR:-swappy}"
 
 time=$(date "+%d-%b_%H-%M-%S")
@@ -17,7 +14,6 @@ active_window_class=$(hyprctl -j activewindow | jq -r '(.class)')
 active_window_file="Screenshot_${time}_${active_window_class}.png"
 active_window_path="${dir}/${active_window_file}"
 
-# notify and view screenshot
 notify_view() {
     if [[ "$1" == "active" ]]; then
         if [[ -e "${active_window_path}" ]]; then
@@ -41,9 +37,6 @@ notify_view() {
     fi
 }
 
-
-
-# countdown
 countdown() {
 	for sec in $(seq $1 -1 1); do
 		notify-send -h string:x-canonical-private-synchronous:shot-notify -t 1000 -i "$iDIR"/timer.png "Taking shot in : $sec"
@@ -51,7 +44,6 @@ countdown() {
 	done
 }
 
-# take shots
 shotnow() {
 	cd ${dir} && grim - | tee "$file" | wl-copy
 	sleep 2
@@ -63,7 +55,7 @@ shot5() {
 	sleep 1 && cd ${dir} && grim - | tee "$file" | wl-copy
 	sleep 1
 	notify_view
-	
+
 }
 
 shot10() {
@@ -97,7 +89,7 @@ shotactive() {
 
     hyprctl -j activewindow | jq -r '"\(.at[0]),\(.at[1]) \(.size[0])x\(.size[1])"' | grim -g - "${active_window_path}"
 	sleep 1
-    notify_view "active"  
+    notify_view "active"
 }
 
 shotswappy() {
@@ -106,7 +98,6 @@ shotswappy() {
 	"$shot_editor" -f - <"$tmpfile"
 	rm "$tmpfile"
 }
-
 
 if [[ ! -d "$dir" ]]; then
 	mkdir -p "$dir"
