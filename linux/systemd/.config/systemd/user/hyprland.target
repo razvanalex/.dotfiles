@@ -1,0 +1,12 @@
+[Unit]
+Description = Start Hyprland graphical session.
+BindsTo     = graphical-session.target
+StartLimitIntervalSec=500
+StartLimitBurst=1
+
+[Service]
+Type            = notify
+ExecStart       = /usr/bin/Hyprland
+
+[Install]
+WantedBy = default.target
