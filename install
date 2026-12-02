@@ -675,7 +675,15 @@ install_kitty() {
 
 # Install herdr
 install_herdr() {
-    if ! command -v herdr &>/dev/null; then
+    # A non-login shell does not have ~/.local/bin on PATH, where the installer puts
+    # it, so the presence of the binary is the reliable test, not command -v alone.
+    local herdr_bin
+    herdr_bin=$(command -v herdr 2>/dev/null || true)
+    if [ -z "$herdr_bin" ] && [ -x "$HOME/.local/bin/herdr" ]; then
+        herdr_bin="$HOME/.local/bin/herdr"
+    fi
+
+    if [ -z "$herdr_bin" ]; then
         log_info "Installing herdr..."
 
         curl -fsSL https://herdr.dev/install.sh | sh
@@ -684,7 +692,7 @@ install_herdr() {
         hash -r
     elif [ "${UPDATE:-0}" = "1" ]; then
         log_info "herdr already installed. Updating..."
-        herdr update
+        "$herdr_bin" update
         log_if_failed "herdr update failed"
     else
         log_info "herdr already installed; skipping the update (pass --update)"
@@ -694,25 +702,33 @@ install_herdr() {
 # Regenerate the zsh completion for herdr. It is generated from the binary, so
 # it goes stale on every update; cmp keeps the repo clean when it has not moved.
 install_herdr_completion() {
-    command -v herdr &>/dev/null || return
+    local herdr_bin
+    herdr_bin=$(command -v herdr 2>/dev/null || true)
+    if [ -z "$herdr_bin" ] && [ -x "$HOME/.local/bin/herdr" ]; then
+        herdr_bin="$HOME/.local/bin/herdr"
+    fi
+    [ -n "$herdr_bin" ] || return
     [ -d "$DOTFILES_PATH/common/zsh/.config/zsh/completions" ] || return
 
     local completion="$DOTFILES_PATH/common/zsh/.config/zsh/completions/_herdr"
     local tmp
     tmp=$(mktemp)
 
-    herdr completion zsh >"$tmp" 2>/dev/null
-    log_if_failed "generating the herdr completion failed"
+    # A failed run writes nothing, and an empty file would replace the tracked
+    # completion with nothing, so the output is checked before it is trusted.
+    if ! "$herdr_bin" completion zsh >"$tmp" 2>/dev/null || [ ! -s "$tmp" ]; then
+        log_warn "could not generate the herdr completion; the tracked file was left alone"
+        rm -f "$tmp"
+        return 0
+    fi
 
     if cmp -s "$tmp" "$completion"; then
         log_info "herdr completion is up to date."
+        rm -f "$tmp"
     else
         mv "$tmp" "$completion"
         log_info "herdr completion refreshed in the dotfiles repo (commit it)."
-        tmp=""
     fi
-
-    [ -z "$tmp" ] || rm -f "$tmp"
 }
 
 # Install NERD Fonts
@@ -745,6 +761,26 @@ install_fonts() {
     done
 }
 
+# Stowing is the one step nothing else can do without: stow comes from the core
+# component, but a run that skips core should say so once instead of failing every
+# package with an empty error, and it should try to fetch stow itself.
+stow_available() {
+    if command -v stow >/dev/null 2>&1; then
+        return 0
+    fi
+
+    log_warn "stow is not installed (core normally provides it); trying to install it"
+    if command -v brew >/dev/null 2>&1; then
+        brew install stow >/dev/null 2>&1 || true
+    elif command -v apt-get >/dev/null 2>&1; then
+        $SUDO apt-get install -y stow >/dev/null 2>&1 || true
+    elif command -v dnf >/dev/null 2>&1; then
+        $SUDO dnf install -y stow >/dev/null 2>&1 || true
+    fi
+
+    command -v stow >/dev/null 2>&1
+}
+
 install_dotfiles() {
     if [ ! -d "$DOTFILES_PATH" ]; then
         log_info "Installing dotfiles..."
@@ -759,6 +795,12 @@ install_dotfiles() {
     cd "$DOTFILES_PATH" || log_if_failed "Something went wrong... Could not access $DOTFILES_PATH"
     
     log_info "Installing new dotfiles"
+
+    if ! stow_available; then
+        FAILED_STEPS+=("stow is unavailable, so nothing was linked")
+        return 0
+    fi
+
     # Packages live in common/ plus one directory per OS, so the OS decides what
     # gets stowed: no skip list to keep in sync when a package is added.
     # Plain stow keeps the repo untouched. ADOPT=1 restores the old behaviour of
