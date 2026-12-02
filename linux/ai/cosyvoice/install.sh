@@ -28,11 +28,13 @@ for PATCH_FILE in "$SCRIPT_DIR"/patches/*.patch; do
     fi
 done
 
+if ! command -v nvcc >/dev/null 2>&1; then
+    echo "[!] no CUDA toolkit here; skipping the cosyvoice build (it needs a GPU)"
+    exit 0
+fi
+
 echo "[+] Building cosyvoice.cpp with CUDA..."
 cmake -B build -DGGML_CUDA=ON
-# only the server target: sibling tool targets rot against the vendored deps
-# (tools/quantize wants GGML_FTYPE_MOSTLY_Q2_0) and abort the build after the
-# library has already linked.
 cmake --build build -j"$(nproc)" --target cosyvoice-server"
 
 echo "[+] CosyVoice3 binary ready at: $REPO_DIR/build/bin/cosyvoice-server"
