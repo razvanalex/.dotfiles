@@ -401,6 +401,11 @@ install_ai() {
     log_info "  Provisioning AI Workstation Services    "
     log_info "=========================================="
     if [ -f "$DOTFILES_PATH/linux/ai/install.sh" ]; then
+        if command -v apt-get >/dev/null 2>&1; then
+            pkg_install python3-venv python3-pip
+        elif command -v dnf >/dev/null 2>&1; then
+            pkg_install python3-pip
+        fi
         bash "$DOTFILES_PATH/linux/ai/install.sh"
         log_if_failed "AI services provisioning failed"
     else
@@ -565,11 +570,6 @@ install_omz() {
         log_info "Installing OMZ..."
         KEEP_ZSHRC=yes RUNZSH=no CHSH=no sh -c "$(curl -fsSL https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/master/tools/install.sh)" "" --unattended
         die_on_error "omz failed"
-        # OMZ writes its own template .zshrc when none exists, which then blocks stowing ours.
-        if [ -z "$ZSHRC_PREEXISTED" ] && [ -f "$HOME/.zshrc" ] && [ ! -L "$HOME/.zshrc" ]; then
-            rm -f "$HOME/.zshrc"
-            log_info "dropped the .zshrc OMZ generated, the repo ships one"
-        fi
     elif [ "${UPDATE:-0}" = "1" ]; then
         log_info "Updating OMZ..."
         "$OMZ_PATH/tools/upgrade.sh"
@@ -841,6 +841,12 @@ install_dotfiles() {
     cd "$DOTFILES_PATH" || log_if_failed "Something went wrong... Could not access $DOTFILES_PATH"
     
     log_info "Installing new dotfiles"
+
+    # An installer earlier in the run may have created a .zshrc; the repo owns that file.
+    if [ -z "$ZSHRC_PREEXISTED" ] && [ -f "$HOME/.zshrc" ] && [ ! -L "$HOME/.zshrc" ]; then
+        rm -f "$HOME/.zshrc"
+        log_info ".zshrc was created by an installer this run; the repo ships one"
+    fi
 
     if ! stow_available; then
         FAILED_STEPS+=("stow is unavailable, so nothing was linked")
