@@ -561,8 +561,12 @@ install_neovim() {
 install_omz() {
     if [ ! -d "$OMZ_PATH" ]; then
         log_info "Installing OMZ..."
-        sh -c "$(curl -fsSL https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/master/tools/install.sh)" "" --unattended
+        KEEP_ZSHRC=yes RUNZSH=no CHSH=no sh -c "$(curl -fsSL https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/master/tools/install.sh)" "" --unattended
         die_on_error "omz failed"
+        # OMZ writes its own template .zshrc when none exists, which then blocks stowing ours.
+        if [ -f "$HOME/.zshrc" ] && [ ! -L "$HOME/.zshrc" ] && grep -q "come from bash you might have to change" "$HOME/.zshrc" 2>/dev/null; then
+            rm -f "$HOME/.zshrc"
+        fi
     elif [ "${UPDATE:-0}" = "1" ]; then
         log_info "Updating OMZ..."
         "$OMZ_PATH/tools/upgrade.sh"
