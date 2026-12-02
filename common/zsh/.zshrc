@@ -148,7 +148,11 @@ alias ll='ls -alF'
 alias la='ls -A'
 alias l='ls -CF'
 alias rmv='/usr/bin/rm -i'
-alias rm='trash-put'
+if command -v trash-put >/dev/null 2>&1; then
+    alias rm='trash-put'
+elif command -v trash >/dev/null 2>&1; then
+    alias rm='trash'
+fi
 alias docker=podman
 
 # Add an "alert" alias for long running commands.  Use like so:
