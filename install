@@ -432,12 +432,13 @@ install_brew_packages() {
         log_warn "Xcode command line tools missing: run xcode-select --install (gcc/make come from there)"
     fi
 
-    # gcc/g++/make are not installed here: they come from the Xcode toolchain.
+    # git, zsh, curl and make come from macOS and the Xcode command line tools;
+    # gcc/g++ likewise. Listing them here would brew install duplicates of system
+    # binaries, so only what macOS does not ship is provisioned.
     local formulae=(
         trash-cli
         ripgrep
         fd
-        git
         git-lfs
         gh
         htop
@@ -445,7 +446,6 @@ install_brew_packages() {
         fastfetch
         stow
         tmux
-        zsh
         wget
         uv
     )
