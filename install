@@ -315,6 +315,7 @@ install_ubuntu_desktop_packages() {
         nautilus               # variables.lua fileManager
         gnome-system-monitor   # Ctrl+Shift+Esc bind
         gnome-keyring          # quickshell scripts/keyring/unlock.sh
+        libsecret-tools        # secret-tool, which those scripts call
         qt6ct                  # QT_QPA_PLATFORMTHEME in env.lua
     )
     apt_install_available "${desktop_app_packages[@]}"
