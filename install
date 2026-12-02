@@ -559,11 +559,16 @@ install_dotfiles() {
     fi
 
     if [ -z "${DISABLE_TMUX+x}" ] && [ -d "$TPM_PATH" ]; then
-        # Update tmux plugins
-        log_info "Updating tmux plugins"
-        "$TPM_PATH"/tpm && \
-        "$TPM_PATH"/scripts/install_plugins.sh
-        log_if_failed "updating tmux plugins failed"
+        # TPM drives a running server, so it cannot do anything from a bare login
+        # shell (or inside herdr, where no tmux server exists at all).
+        if tmux list-sessions >/dev/null 2>&1; then
+            log_info "Updating tmux plugins"
+            "$TPM_PATH"/tpm && \
+            "$TPM_PATH"/scripts/install_plugins.sh
+            log_if_failed "updating tmux plugins failed"
+        else
+            log_info "No tmux server running; skipping the plugin update."
+        fi
     fi
 }
 
