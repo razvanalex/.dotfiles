@@ -791,6 +791,7 @@ install_user_units() {
 
     local unit
     local absent=0
+    systemctl --user daemon-reload >/dev/null 2>&1
     for unit in ${UNITS_OVERRIDE:-$USER_UNITS}; do
         if [ ! -e "$HOME/.config/systemd/user/$unit.service" ]; then
             absent=$((absent + 1))
