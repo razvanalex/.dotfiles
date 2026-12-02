@@ -27,7 +27,7 @@ fi
 
 # Everything the installer can provision. Stowing is separate and always complete:
 # config files are inert, the binaries are what differ between hosts.
-ALL_COMPONENTS="core shell mux editor fzf desktop terminal fonts apps ai"
+ALL_COMPONENTS="core shell mux editor fzf desktop terminal fonts apps ai hardware"
 SELECTED=""
 UPDATE=0
 CONFIG_FILE="${XDG_CONFIG_HOME:-$HOME/.config}/dotfiles/install.conf"
@@ -540,7 +540,6 @@ install_rhel_packages() {
         curl
         htop
 	stow
-        neovim
     )
 
     if [ -z "${DISABLE_TMUX+x}" ]; then
@@ -556,6 +555,20 @@ install_rhel_packages() {
     else
         $SUDO chsh -s "$(which zsh)" "$USER"
         log_if_failed "could not set default shell to zsh"
+    fi
+}
+
+# One place that knows which package manager this host has.
+pkg_install() {
+    if command -v apt-get >/dev/null 2>&1; then
+        apt_install_available "$@"
+    elif command -v dnf >/dev/null 2>&1; then
+        $SUDO dnf install -y "$@"
+    elif command -v brew >/dev/null 2>&1; then
+        brew install "$@"
+    else
+        log_warn "no package manager found for: $*"
+        return 0
     fi
 }
 
@@ -584,7 +597,7 @@ install_neovim() {
         log_warn "neovim is missing and there is no update_nvim; install it with brew"
     else
         log_info "neovim is missing and there is no update_nvim; using the distribution package"
-        apt_install_available neovim
+        pkg_install neovim
         log_if_failed "installing neovim failed"
     fi
 }
@@ -799,15 +812,84 @@ stow_available() {
     fi
 
     log_warn "stow is not installed (core normally provides it); trying to install it"
-    if command -v brew >/dev/null 2>&1; then
-        brew install stow >/dev/null 2>&1 || true
-    elif command -v apt-get >/dev/null 2>&1; then
-        $SUDO apt-get install -y stow >/dev/null 2>&1 || true
-    elif command -v dnf >/dev/null 2>&1; then
-        $SUDO dnf install -y stow >/dev/null 2>&1 || true
-    fi
+    pkg_install stow >/dev/null 2>&1 || true
 
     command -v stow >/dev/null 2>&1
+}
+
+# Units the repo ships, and the subset that makes a session usable right away.
+# Stowing only links the files: without enabling, a fresh box has quickshell and the
+# locker on disk and neither running.
+USER_UNITS="ai-launcher aiusage antigravity-cli-daemon aw-qt blueman-applet cliphist cosyvoice-server herdr-tab-title hermes-dashboard hermes-gateway-reviewer hermes-gateway hermes-voice honcho llm-facade omnivoice-server openconcho-web parakeet-stt quickshell services-page solaar sunshine tmux tts-read tts-router"
+SESSION_UNITS="aw-qt blueman-applet cliphist herdr-tab-title quickshell solaar"
+
+install_user_units() {
+    if [ ! -d "$HOME/.config/systemd/user" ] || ! command -v systemctl >/dev/null 2>&1; then
+        return 0
+    fi
+    if ! systemctl --user show-environment >/dev/null 2>&1; then
+        log_info "no systemd user manager here; skipping the units"
+        return 0
+    fi
+
+    local unit
+    local absent=0
+    for unit in ${UNITS_OVERRIDE:-$USER_UNITS}; do
+        if [ ! -e "$HOME/.config/systemd/user/$unit.service" ]; then
+            absent=$((absent + 1))
+            continue
+        fi
+        # A masked unit (symlinked to /dev/null) is a deliberate choice on this host,
+        # so it is left alone instead of reported as a failure.
+        if systemctl --user is-enabled "$unit.service" 2>/dev/null | grep -q masked; then
+            log_debug "masked on this host: $unit"
+            continue
+        fi
+        systemctl --user enable "$unit.service" >/dev/null 2>&1
+        log_if_failed "could not enable $unit.service"
+    done
+    [ "$absent" -eq 0 ] || log_info "enabled the units present on this host ($absent not in the repo)"
+
+    # Starting is for the current session only; enable already covers the next login.
+    # A unit that wedges (Type=forking with nothing to fork, a service waiting on a
+    # device) must not hold the installer hostage, so each start is bounded.
+    if has_graphical_session; then
+        for unit in $SESSION_UNITS; do
+            [ -e "$HOME/.config/systemd/user/$unit.service" ] || continue
+            timeout 10 systemctl --user start "$unit.service" >/dev/null 2>&1
+            log_if_failed "could not start $unit.service within 10s"
+        done
+    fi
+    log_info "user units enabled"
+}
+
+# Hardware quirks shipped as payloads: the libinput quirks file (the G502 wheel
+# coalescing) and the liquidctl driver patches (Commander fan control). Both need
+# root and both are safe to repeat, which is why they are a component rather than
+# something every host runs.
+install_hardware() {
+    local quirks="$DOTFILES_PATH/linux/libinput/local-overrides.quirks"
+    if [ -f "$quirks" ] && [ -d /etc/libinput ]; then
+        $SUDO install -D -m644 "$quirks" /etc/libinput/local-overrides.quirks
+        log_if_failed "could not install the libinput quirks file"
+        if command -v libinput >/dev/null 2>&1; then
+            local report
+            report=$(libinput quirks validate 2>&1)
+            if [ -n "$report" ]; then
+                log_warn "libinput says the quirks database is broken:"
+                echo "$report" | sed 's/^/    /'
+            else
+                log_info "libinput quirks installed and valid (takes effect at the next session)"
+            fi
+        fi
+    fi
+
+    local patch_script="$DOTFILES_PATH/linux/liquidctl/install.sh"
+    if [ -f "$patch_script" ] && [ -d /usr/lib/python3/dist-packages/liquidctl/driver ]; then
+        log_info "applying the liquidctl driver patches"
+        bash "$patch_script"
+        log_if_failed "the liquidctl patch script failed"
+    fi
 }
 
 install_dotfiles() {
@@ -909,6 +991,7 @@ Components: $ALL_COMPONENTS
   fonts     Nerd fonts
   apps      Flatpaks and snaps (macOS: casks listed in BREW_CASKS)
   ai        AI services
+  hardware  libinput quirks and liquidctl driver patches
 
 Options:
   (no flags)          Install the components this host needs (auto-detected)
@@ -985,6 +1068,7 @@ main() {
         if [ -z "${DISABLE_HERDR+x}" ]; then
             install_herdr_completion
         fi
+        install_user_units
         finish || exit 1
         return 0
     fi
@@ -1038,6 +1122,8 @@ main() {
     if [ -z "${DISABLE_HERDR+x}" ]; then
         install_herdr_completion
     fi
+    has_component hardware && install_hardware
+    install_user_units
 
     finish || exit 1
 }
