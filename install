@@ -206,6 +206,10 @@ write_config() {
         echo "# dotfiles install config for $(hostname 2>/dev/null || uname -n)"
         echo "# components: $ALL_COMPONENTS"
         echo "COMPONENTS=\"$SELECTED\""
+        if [ "$(uname -s)" = "Darwin" ]; then
+            echo "# GUI apps this Mac gets from brew (space or comma separated)"
+            echo "# BREW_CASKS=\"\""
+        fi
         echo "# set to 1 to also upgrade tools on every run"
         echo "# CONFIG_UPDATE=1"
     } >"$CONFIG_FILE"
@@ -477,25 +481,39 @@ install_brew_packages() {
     done
 }
 
-# The desktop half of the flatpak list, as casks. Linux-only apps (flatseal,
-# dconf-editor, network displays) have no counterpart and are left out.
+# GUI apps are a per-machine choice, not something the repo should decide: most of this
+# Mac's apps are hand-installed in ~/Applications and brew knows nothing about them, so a
+# hardcoded cask list would duplicate them. BREW_CASKS in install.conf is the list, and
+# BREW_APP_DIR defaults to the per-user directory the Mac already uses (no admin needed).
 install_brew_casks() {
     if ! command -v brew >/dev/null 2>&1; then
         log_warn "homebrew is missing; skipping casks"
         return 0
     fi
 
-    local casks=(chromium vlc gimp inkscape xournalpp drawio rawtherapee vivaldi obsidian audacity blender darktable)
+    local appdir="${BREW_APP_DIR:-$HOME/Applications}"
+    local casks=()
+    local cask
+    for cask in ${BREW_CASKS//,/ }; do
+        casks+=("$cask")
+    done
+
+    if [ ${#casks[@]} -eq 0 ]; then
+        log_info "no casks configured for this host; set BREW_CASKS in $CONFIG_FILE"
+        return 0
+    fi
+
+    mkdir -p "$appdir"
+
     local installed
     installed=" $(brew list --cask 2>/dev/null | tr "\n" " ") "
 
-    local cask
     for cask in "${casks[@]}"; do
         case "$installed" in
             *" $cask "*) log_info "cask present: $cask" ;;
             *)
-                log_info "brew install --cask $cask"
-                brew install --cask "$cask"
+                log_info "brew install --cask $cask (into $appdir)"
+                brew install --cask --appdir="$appdir" "$cask"
                 log_if_failed "brew install --cask $cask failed"
                 ;;
         esac
@@ -878,7 +896,7 @@ Components: $ALL_COMPONENTS
   desktop   Wayland/Hyprland packages
   terminal  kitty
   fonts     Nerd fonts
-  apps      Flatpaks and snaps (macOS: casks)
+  apps      Flatpaks and snaps (macOS: casks listed in BREW_CASKS)
   ai        AI services
 
 Options:

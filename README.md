@@ -34,7 +34,7 @@ curl -fsSL https://raw.githubusercontent.com/razvanalex/.dotfiles/main/install |
 | `desktop` | Wayland/Hyprland packages (Linux only) |
 | `terminal` | kitty |
 | `fonts` | Nerd fonts |
-| `apps` | Flatpaks and snaps (macOS: casks) |
+| `apps` | Flatpaks and snaps (macOS: the casks named in `BREW_CASKS`) |
 | `ai` | AI models and services |
 
 ```bash
@@ -46,7 +46,9 @@ curl -fsSL https://raw.githubusercontent.com/razvanalex/.dotfiles/main/install |
 ```
 
 The selection is kept per host in `~/.config/dotfiles/install.conf`; command-line flags
-win over it, and it wins over detection.
+win over it, and it wins over detection. GUI apps belong there too — `BREW_CASKS` on macOS,
+with `BREW_APP_DIR` defaulting to `~/Applications` so nothing needs admin rights. Most apps
+on a Mac are hand-installed anyway, which brew cannot see, so no cask list ships by default.
 
 Stowing is complete regardless of the components, because config files are inert and the
 binaries are what differ between machines. `~/.local/bin` is stowed without folding: other
