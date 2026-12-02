@@ -172,6 +172,15 @@ has_graphical_session() {
     if [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; then
         return 0
     fi
+    # macOS has no logind: the GUI domain of the launchd user manager is the
+    # equivalent test, and it exists whenever the user is logged in at the console.
+    if [ "$(uname -s)" = "Darwin" ]; then
+        if launchctl print "gui/$(id -u)" >/dev/null 2>&1; then
+            return 0
+        fi
+        pgrep -x WindowServer >/dev/null 2>&1
+        return $?
+    fi
     command -v loginctl >/dev/null 2>&1 || return 1
     local session
     for session in $(loginctl list-sessions --no-legend 2>/dev/null | awk '{print $1}'); do
