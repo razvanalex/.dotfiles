@@ -1,0 +1,15 @@
+[Unit]
+Description=Cliphist clipboard history (text & image watchers)
+BindsTo=hyprland.target
+After=hyprland.target
+
+[Service]
+Type=simple
+ExecStart=/home/user/.local/bin/cliphist-watchers.sh
+Restart=on-failure
+RestartSec=2
+Environment=WAYLAND_DISPLAY=wayland-1
+Environment=XDG_RUNTIME_DIR=/run/user/1000
+
+[Install]
+WantedBy=hyprland.target

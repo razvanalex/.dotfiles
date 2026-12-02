@@ -4,9 +4,9 @@ After=network.target
 
 [Service]
 Type=simple
-WorkingDirectory=%h/Workspace/ai/ai_launcher
-ExecStart=%h/Workspace/ai/ai_launcher/launch.sh
-Environment="PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin"
+WorkingDirectory=/home/user/Workspace/ai/ai_launcher
+ExecStart=/home/user/Workspace/ai/ai_launcher/launch.sh
+Environment="PATH=/home/user/.local/bin:/usr/local/bin:/usr/bin:/bin"
 Restart=always
 RestartSec=5
 
