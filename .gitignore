@@ -1,4 +1,4 @@
-hypr/.config/hypr/hyprlock_colors.conf
+linux/hypr/.config/hypr/hyprlock_colors.conf
 
 # Python caches and bytecode
 __pycache__/

@@ -76,7 +76,7 @@ PanelWindow {
         // inject.
         const val = id >= 0 ? (dev?.name ?? String(id)) : "None"
         const pw = dev?.pw_source ?? "@DEFAULT_SOURCE@"
-        const cfg = `/home/user/.dotfiles/quickshell/.config/quickshell/scripts/cava/mic_input_config.txt`
+        const cfg = `/home/user/.dotfiles/linux/quickshell/.config/quickshell/scripts/cava/mic_input_config.txt`
         // ONE-LINE python -c (multi-line -c strings no-op in quickshell
         // execDetached, same quirk as long bash). All values via argv -- no
         // shell interpolation, injection-safe.
@@ -90,7 +90,7 @@ PanelWindow {
         }
         const payload = utf8_b64(val) + "\n" + utf8_b64(pw) + "\n" + utf8_b64(cfg)
         Quickshell.execDetached(["bash", "-c",
-            `printf '%b' '${payload}\n' > /tmp/dict_device_payload.txt && /home/user/.dotfiles/quickshell/.config/quickshell/modules/ii/dictation/set_device.sh`])
+            `printf '%b' '${payload}\n' > /tmp/dict_device_payload.txt && /home/user/.dotfiles/linux/quickshell/.config/quickshell/modules/ii/dictation/set_device.sh`])
         // cava restarts via the declarative restartTimer below
         cavaProc.running = false
         cavaRestartTimer.restart()
@@ -194,7 +194,7 @@ PanelWindow {
 
     Process {
         id: devicesProc
-        command: ["/home/user/.dotfiles/quickshell/.config/quickshell/modules/ii/dictation/list_devices.py"]
+        command: ["/home/user/.dotfiles/linux/quickshell/.config/quickshell/modules/ii/dictation/list_devices.py"]
         running: false
         stdout: SplitParser {
             onRead: data => {
@@ -212,7 +212,7 @@ PanelWindow {
 
     Process {
         id: sidecarProc
-        command: [Quickshell.env("HOME") + "/.dotfiles/ai/stt/stt_dictate_sidecar.py"]
+        command: [Quickshell.env("HOME") + "/.dotfiles/linux/ai/stt/stt_dictate_sidecar.py"]
         running: GlobalStates.dictationOpen
         stdout: SplitParser {
             onRead: data => {
@@ -334,7 +334,7 @@ PanelWindow {
                 (m, p1) => String.fromCharCode('0x' + p1)))
         }
         const b64 = utf8_to_b64(text)
-        Quickshell.execDetached(["bash", "-c", `echo '${b64}' | base64 -d > /tmp/dict_commit.txt && /home/user/.dotfiles/quickshell/.config/quickshell/modules/ii/dictation/paste_commit.sh`])
+        Quickshell.execDetached(["bash", "-c", `echo '${b64}' | base64 -d > /tmp/dict_commit.txt && /home/user/.dotfiles/linux/quickshell/.config/quickshell/modules/ii/dictation/paste_commit.sh`])
     }
 
     // ---- the bar: an ITEM inside the full-screen window ----

@@ -487,14 +487,22 @@ install_dotfiles() {
     cd "$DOTFILES_PATH" || log_if_failed "Something went wrong... Could not access $DOTFILES_PATH"
     
     log_info "Installing new dotfiles"
-    for dir in *; do
-        if [ -f "$dir" ] || [ "$dir" == "ai" ] || [ "$dir" == "liquidctl" ] || [ "$dir" == "libinput" ]; then 
-            # Skip files and non-stow package directories
-            continue
-        fi
-        log_info "stow $dir"
-        stow -D "$dir"
-        stow --adopt "$dir"
+    # Packages live in common/ plus one directory per OS, so the OS decides what
+    # gets stowed: no skip list to keep in sync when a package is added.
+    local group pkg name
+    for group in common $([ "$(uname -s)" = Darwin ] && echo macos || echo linux); do
+        [ -d "$group" ] || continue
+        for pkg in "$group"/*/; do
+            name=$(basename "$pkg")
+            case "$name" in
+                ai|liquidctl|libinput)
+                    # payloads: /etc files and the AI stack, installed separately
+                    continue ;;
+            esac
+            log_info "stow $group/$name"
+            stow -d "$group" -t "$HOME" -D "$name"
+            stow -d "$group" -t "$HOME" --adopt "$name"
+        done
     done
 
     if [ -z "${DISABLE_TMUX+x}" ]; then

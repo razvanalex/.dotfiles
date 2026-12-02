@@ -25,14 +25,14 @@ hl.define_submap("vm", function()
 end)
 
 -- AI (dictation, TTS, voice)
-hl.bind(mainMod .. " + T", hl.dsp.exec_cmd(vars.home .. "/.dotfiles/ai/tts/tts_read.sh"), { description = "AI: Read text aloud (TTS)" })
+hl.bind(mainMod .. " + T", hl.dsp.exec_cmd(vars.home .. "/.dotfiles/linux/ai/tts/tts_read.sh"), { description = "AI: Read text aloud (TTS)" })
 hl.bind(mainMod .. " + R", hl.dsp.exec_cmd("qs ipc call dictation toggle"), { description = "AI: Start dictation", release = true })
 -- Escape closes the dictation panel WITHOUT committing (cancel, like the
 -- close button). NON-CONSUMING: the key still reaches the focused app
 -- (neovim's normal mode, etc.) -- the dismiss only happens if the panel
 -- is open, and neovim keeps receiving Escape either way.
 hl.bind("Escape", hl.dsp.exec_cmd("qs ipc call dictation dismiss"), { description = "AI: Dismiss dictation", non_consuming = true })
-hl.bind(mainMod .. " + ALT + V", hl.dsp.exec_cmd("/home/user/.dotfiles/quickshell/.config/quickshell/scripts/ai/quickshell_hermes_service.py voice start"), { description = "AI: Voice assistant" })
+hl.bind(mainMod .. " + ALT + V", hl.dsp.exec_cmd("/home/user/.dotfiles/linux/quickshell/.config/quickshell/scripts/ai/quickshell_hermes_service.py voice start"), { description = "AI: Voice assistant" })
 
 -- Shell (Quickshell panels & controls)
 hl.bind(mainMod .. " + D", hl.dsp.exec_cmd("qs ipc call search toggle"), { description = "Shell: Launcher (search)" })
