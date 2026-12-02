@@ -269,6 +269,24 @@ install_ubuntu_core_packages() {
     fi
 }
 
+install_quickshell_venv() {
+    local venv="$HOME/.local/share/quickshell-venv"
+    if "$venv"/bin/python -c 'import materialyoucolor' 2>/dev/null; then
+        log_info "quickshell venv present; skipping"
+        return 0
+    fi
+    log_info "Installing the quickshell python environment..."
+    if command -v uv >/dev/null 2>&1; then
+        uv venv --system-site-packages "$venv"
+        uv pip install --python "$venv"/bin/python materialyoucolor pillow
+    else
+        pkg_install python3-venv python3-pil
+        python3 -m venv --system-site-packages "$venv"
+        "$venv"/bin/pip install -q materialyoucolor pillow
+    fi
+    log_if_failed "quickshell venv failed"
+}
+
 install_ubuntu_desktop_packages() {
     log_info "Installing desktop and Wayland packages..."
     $SUDO apt update && $SUDO apt install -y software-properties-common
@@ -1114,6 +1132,7 @@ main() {
                 ubuntu|debian|pop|linuxmint)
                     has_component core && install_ubuntu_core_packages
                     has_component desktop && install_ubuntu_desktop_packages
+                    has_component desktop && install_quickshell_venv
                     ;;
                 almalinux|rhel|fedora|centos)
                     has_component core && install_rhel_packages
