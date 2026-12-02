@@ -658,8 +658,12 @@ install_fzf() {
 
         log_if_failed "fzf update failed"
 
+    elif [ -d "$FZF_PATH" ]; then
+        log_info "fzf sources present; skipping the update (pass --update)"
+    elif command -v fzf &>/dev/null; then
+        log_info "fzf is present from the package manager; leaving it to that"
     else
-        log_warn "Could not update fzf. Probably was installed using the package manager. Update manually."
+        log_warn "fzf is missing and $FZF_PATH does not exist; install it manually"
     fi
 }
 
