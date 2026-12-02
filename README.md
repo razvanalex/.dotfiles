@@ -14,6 +14,14 @@ installs the desktop, terminal and font packages; in a container or a plain ssh 
 stops at the shell tools. A plain run only fills gaps — `--update` also upgrades what is
 already there.
 
+Prefer not to clone first? The script is pipe-safe and clones the repository itself, so the
+one-liner works too. Flags go after `bash -s --`, and `-f`/`-s` keep a failed download from
+being executed:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/razvanalex/.dotfiles/main/install | bash -s -- --components core shell mux
+```
+
 ## Components
 
 | component | provides |
