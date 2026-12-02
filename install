@@ -300,13 +300,25 @@ install_ubuntu_desktop_packages() {
         cava
         imagemagick
         zathura
-        rofi
         libportaudio2
     )
 
     $SUDO apt update
     apt_install_available "${desktop_packages[@]}"
     log_if_failed "failed installing desktop packages"
+
+    # Apps the Hyprland config launches by name (binds, file manager, keyring).
+    # A desktop image already has these, so this is a no-op there; on a
+    # server/minimal base they are exactly what the config assumes exists.
+    local desktop_app_packages=(
+        gnome-control-center   # Super+I bind
+        nautilus               # variables.lua fileManager
+        gnome-system-monitor   # Ctrl+Shift+Esc bind
+        gnome-keyring          # quickshell scripts/keyring/unlock.sh
+        qt6ct                  # QT_QPA_PLATFORMTHEME in env.lua
+    )
+    apt_install_available "${desktop_app_packages[@]}"
+    log_if_failed "failed installing the apps the desktop config launches"
 }
 
 install_apps() {
