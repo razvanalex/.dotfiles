@@ -36,21 +36,28 @@ CONFIG_FILE="${XDG_CONFIG_HOME:-$HOME/.config}/dotfiles/install.conf"
 log() {
     local level="$1"
     local message="$2"
-    local timestamp=$(date +'%d-%m-%y %H:%M:%S.%3N')
+    local colour=""
+    local reset=""
 
-    declare -A LOG_COLORS
-    LOG_COLORS["DEBUG"]="\e[94m"       # Blue
-    LOG_COLORS["INFO"]="\e[92m"        # Green
-    LOG_COLORS["WARN"]="\e[93m"        # Yellow
-    LOG_COLORS["ERROR"]="\e[91m"       # Red
-    LOG_COLORS["CRITICAL"]="\e[1;91m"  # Bold Red
-    RESET_COLOR="\e[0m"
+    # A case instead of an associative array: macOS ships bash 3.2, which has no
+    # declare -A, and this script has to run there.
+    case "$level" in
+        DEBUG) colour=$'\033[94m' ;;
+        INFO) colour=$'\033[92m' ;;
+        WARN) colour=$'\033[93m' ;;
+        ERROR) colour=$'\033[91m' ;;
+        CRITICAL) colour=$'\033[1;91m' ;;
+    esac
+    if [ -n "$colour" ]; then
+        reset=$'\033[0m'
+    fi
 
-    level=${LOG_COLORS[$level]}${level}${RESET_COLOR}
+    # BSD date has no %N, so no milliseconds here.
+    local timestamp
+    timestamp=$(date +'%d-%m-%y %H:%M:%S')
 
-    echo -e "[$timestamp][${level}]: $message"
+    printf '[%s][%s%s%s]: %s\n' "$timestamp" "$colour" "$level" "$reset" "$message"
 }
-
 # Usage: log_critical message
 log_critical() {
     local message=$1
