@@ -606,23 +606,25 @@ install_fzf() {
         log_info "Installing fzf from source..."
 
         git clone --depth 1 https://github.com/junegunn/fzf.git "$FZF_PATH" && \
-            "$FZF_PATH/install" --all && \
-            eval "$(fzf --zsh)" && \
-            eval "$(fzf --bash)"
+            "$FZF_PATH/install" --all
 
         log_if_failed "fzf failed"
 
         hash -r
+        fzf_bin=$(command -v fzf || echo "$HOME/.local/bin/fzf")
+        [ -x "$fzf_bin" ] && { eval "$("$fzf_bin" --zsh)" && eval "$("$fzf_bin" --bash)"; } || log_warn "fzf installed but its shell integration did not run"
 
     elif [ -d "$FZF_PATH" ] && [ "${UPDATE:-0}" = "1" ]; then
         log_info "Updating fzf from sources..."
 
         cd "$FZF_PATH" && git pull && \
-            "$FZF_PATH/install" --all && \
-            eval "$(fzf --zsh)" && \
-            eval "$(fzf --bash)"
+            "$FZF_PATH/install" --all
 
         log_if_failed "fzf update failed"
+
+        hash -r
+        fzf_bin=$(command -v fzf || echo "$HOME/.local/bin/fzf")
+        [ -x "$fzf_bin" ] && { eval "$("$fzf_bin" --zsh)" && eval "$("$fzf_bin" --bash)"; } || log_warn "fzf updated but its shell integration did not run"
 
     elif [ -d "$FZF_PATH" ]; then
         log_info "fzf sources present; skipping the update (pass --update)"
@@ -649,6 +651,7 @@ install_kitty() {
         curl -L https://sw.kovidgoyal.net/kitty/installer.sh | sh /dev/stdin launch=n && \
             ln -sf "$HOME"/.local/kitty.app/bin/kitty "$HOME"/.local/kitty.app/bin/kitten && \
             $SUDO ln -s "$HOME"/.local/kitty.app/bin/kitty /usr/bin/kitty && \
+            mkdir -p "$HOME"/.local/share/applications && \
             cp "$HOME"/.local/kitty.app/share/applications/kitty.desktop "$HOME"/.local/share/applications/ && \
             sed -i "s|Icon=kitty|Icon=/home/$USER/.local/kitty.app/share/icons/hicolor/256x256/apps/kitty.png|g" "$HOME"/.local/share/applications/kitty*.desktop && \
             sed -i "s|Exec=kitty|Exec=/home/$USER/.local/kitty.app/bin/kitty|g" "$HOME"/.local/share/applications/kitty*.desktop
@@ -792,12 +795,14 @@ install_user_units() {
     done
     [ "$absent" -eq 0 ] || log_info "enabled the units present on this host ($absent not in the repo)"
 
-    if has_graphical_session; then
+    if has_graphical_session && [ "$(systemctl --user is-active hyprland.target 2>/dev/null)" = "active" ]; then
         for unit in $SESSION_UNITS; do
             [ -e "$HOME/.config/systemd/user/$unit.service" ] || continue
             timeout 10 systemctl --user start "$unit.service" >/dev/null 2>&1
             log_if_failed "could not start $unit.service within 10s"
         done
+    elif has_graphical_session; then
+        log_info "session units left stopped: hyprland.target is not active here"
     fi
     log_info "user units enabled"
 }
