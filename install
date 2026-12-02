@@ -317,9 +317,63 @@ install_ubuntu_desktop_packages() {
         gnome-keyring          # quickshell scripts/keyring/unlock.sh
         libsecret-tools        # secret-tool, which those scripts call
         qt6ct                  # QT_QPA_PLATFORMTHEME in env.lua
+        bibata-cursor-theme    # autostart.lua sets the Bibata cursor theme
     )
     apt_install_available "${desktop_app_packages[@]}"
     log_if_failed "failed installing the apps the desktop config launches"
+
+    install_themes
+}
+
+install_themes() {
+    # adw-gtk3 (the gtk-theme the wall script sets) and MoreWaita (the icon-theme
+    # set in autostart.lua) are not packaged in Ubuntu, so they come from the
+    # upstream releases. Both are skipped when already present.
+    local themes_dir="$HOME/.local/share/themes"
+    local icons_dir="$HOME/.local/share/icons"
+    mkdir -p "$themes_dir" "$icons_dir"
+
+    if [ -d "$themes_dir/adw-gtk3" ]; then
+        log_info "adw-gtk3 already installed"
+    else
+        local adw_url adw_rc
+        adw_url=$(curl -fsSL https://api.github.com/repos/lassekongo83/adw-gtk3/releases/latest 2>/dev/null \
+            | grep -o 'https://[^"]*\.tar\.xz' | head -1)
+        if [ -n "$adw_url" ]; then
+            curl -fsSL "$adw_url" | tar -xJ -C "$themes_dir"
+            adw_rc=$?
+            if [ "$adw_rc" -eq 0 ]; then
+                log_info "adw-gtk3 installed"
+            else
+                log_warn "adw-gtk3 download/extract failed; gtk-theme falls back to Adwaita"
+                FAILED_STEPS+=("adw-gtk3 could not be installed")
+            fi
+        else
+            log_warn "could not resolve the adw-gtk3 release; gtk-theme falls back to Adwaita"
+        fi
+    fi
+
+    if [ -d "$icons_dir/MoreWaita" ]; then
+        log_info "MoreWaita already installed"
+    else
+        local mw_url mw_rc
+        mw_url=$(curl -fsSL https://api.github.com/repos/somepaulo/MoreWaita/tags 2>/dev/null \
+            | grep -o 'https://[^"]*tarball[^"]*' | head -1)
+        if [ -n "$mw_url" ]; then
+            mkdir -p "$icons_dir/MoreWaita"
+            curl -fsSL "$mw_url" | tar -xz -C "$icons_dir/MoreWaita" --strip-components=1
+            mw_rc=$?
+            if [ "$mw_rc" -eq 0 ]; then
+                log_info "MoreWaita installed"
+                gtk-update-icon-cache -f -t "$icons_dir/MoreWaita" >/dev/null 2>&1
+            else
+                log_warn "MoreWaita download/extract failed; icons fall back to Adwaita"
+                FAILED_STEPS+=("MoreWaita could not be installed")
+            fi
+        else
+            log_warn "could not resolve the MoreWaita release; icons fall back to Adwaita"
+        fi
+    fi
 }
 
 install_apps() {

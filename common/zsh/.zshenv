@@ -3,8 +3,8 @@ export PATH="${HOME}/.opencode/bin:$PATH"
 export PATH="${HOME}/.local/bin:$PATH"
 
 # Save huggingface data on a separate spare drive
-if [ -d "/mnt/data/huggingface/" ]; then
-    export HF_HOME="/mnt/data/huggingface/"
+if [ -d "/mnt/data/razvanalex-local/huggingface/" ]; then
+    export HF_HOME="/mnt/data/razvanalex-local/huggingface/"
 fi
 
 # Editor
