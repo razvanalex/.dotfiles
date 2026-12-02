@@ -1,4 +1,4 @@
-#!/usr/bin/env /home/user/Workspace/ai/agent/voice-call/.venv/bin/python
+#!/usr/bin/env python3
 """
 Quickshell Voice Client Sidecar
 - Connects to ws://localhost:8080/ws (Hermes web_app.py)

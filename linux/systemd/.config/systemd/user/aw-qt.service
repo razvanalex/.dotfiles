@@ -5,7 +5,7 @@ After=hyprland.target quickshell.service
 
 [Service]
 Type=simple
-ExecStart=/home/user/.config/hypr/scripts/wait-for-tray.sh /home/user/.local/bin/aw-qt
+ExecStart=%h/.config/hypr/scripts/wait-for-tray.sh %h/.local/bin/aw-qt
 Restart=always
 RestartSec=5s
 

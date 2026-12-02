@@ -2,7 +2,7 @@
 
 local M = {}
 
-M.home = os.getenv("HOME") or "/home/user"
+M.home = assert(os.getenv("HOME"), "HOME is not set")
 M.mainMod = "SUPER"
 M.scriptsDir = M.home .. "/.config/hypr/scripts"
 M.terminal = "kitty"

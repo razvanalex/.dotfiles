@@ -5,7 +5,7 @@ StartLimitIntervalSec=0
 
 [Service]
 Type=simple
-ExecStart=/home/user/.local/bin/agy remote-control serve
+ExecStart=%h/.local/bin/agy remote-control serve
 Restart=on-failure
 RestartSec=10s
 RestartPreventExitStatus=3

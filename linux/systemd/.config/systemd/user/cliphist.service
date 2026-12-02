@@ -5,11 +5,11 @@ After=hyprland.target
 
 [Service]
 Type=simple
-ExecStart=/home/user/.local/bin/cliphist-watchers.sh
+ExecStart=%h/.local/bin/cliphist-watchers.sh
 Restart=on-failure
 RestartSec=2
 Environment=WAYLAND_DISPLAY=wayland-1
-Environment=XDG_RUNTIME_DIR=/run/user/1000
+Environment=XDG_RUNTIME_DIR=%t
 
 [Install]
 WantedBy=hyprland.target

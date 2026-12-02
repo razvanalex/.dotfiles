@@ -353,7 +353,7 @@ Inline w/ backslash and round brackets \\(e^{i\\pi} + 1 = 0\\)
     Process {
         id: voiceClientProc
         running: root.voiceActive
-        command: ["/home/user/.dotfiles/linux/quickshell/.config/quickshell/scripts/ai/quickshell_voice_client.py"]
+        command: [Quickshell.env("HOME") + "/.dotfiles/linux/quickshell/.config/quickshell/scripts/ai/quickshell_voice_client.py"]
         stdout: SplitParser {
             onRead: data => {
                 try {

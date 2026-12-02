@@ -4,8 +4,8 @@ After=network.target
 
 [Service]
 Type=simple
-WorkingDirectory=/home/user/Workspace/ai/ai_launcher
-ExecStart=/usr/bin/python3 /home/user/Workspace/ai/ai_launcher/monitoring/engine_facade.py
+WorkingDirectory=%h/Workspace/ai/ai_launcher
+ExecStart=/usr/bin/python3 %h/Workspace/ai/ai_launcher/monitoring/engine_facade.py
 Environment="FACADE_PORT=11500"
 # LAN-bound so the Prometheus on the Pi can scrape /prom like node_exporter (9100)
 Environment="FACADE_HOST=0.0.0.0"

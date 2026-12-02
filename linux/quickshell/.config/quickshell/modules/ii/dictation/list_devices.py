@@ -1,4 +1,4 @@
-#!/home/user/Workspace/ai/agent/voice-call/.venv/bin/python
+#!/usr/bin/env python3
 """List input devices as JSON for the dictation panel dropdown."""
 import json, sys, re
 

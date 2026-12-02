@@ -4,8 +4,8 @@ After=network.target
 
 [Service]
 Type=simple
-WorkingDirectory=/home/user/Workspace/ai/bin
-ExecStart=/usr/bin/python3 /home/user/Workspace/ai/bin/services_serve.py --port 8099
+WorkingDirectory=%h/Workspace/ai/bin
+ExecStart=/usr/bin/python3 %h/Workspace/ai/bin/services_serve.py --port 8099
 Restart=on-failure
 RestartSec=3
 

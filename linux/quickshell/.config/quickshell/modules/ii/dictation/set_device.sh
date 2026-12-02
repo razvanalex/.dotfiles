@@ -13,7 +13,7 @@ C64=$(sed -n '3p' "$PAYLOAD")
 val=$(echo "$V64" | base64 -d 2>/dev/null)
 pw=$(echo "$P64" | base64 -d 2>/dev/null)
 cfg=$(echo "$C64" | base64 -d 2>/dev/null)
-[ -n "$val" ] && printf '%s' "$val" > /home/user/.local/share/tts-read/mic_device.conf
+[ -n "$val" ] && printf '%s' "$val" > "$HOME"/.local/share/tts-read/mic_device.conf
 # Guard (2026-10-21): a picked device can name a PipeWire node that does not
 # exist outside its own context -- e.g. Sunshine's virtual sink monitor only
 # exists while a stream is running. cava then records silence forever and the

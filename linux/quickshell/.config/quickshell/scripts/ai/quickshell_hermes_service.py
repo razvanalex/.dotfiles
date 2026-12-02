@@ -1,4 +1,4 @@
-#!/usr/bin/env /home/user/Workspace/ai/agent/voice-call/.venv/bin/python
+#!/usr/bin/env python3
 import sys
 import os
 import json
@@ -6,8 +6,8 @@ import subprocess
 import signal
 
 # Ensure search paths include voice-call and hermes-agent
-VOICE_CALL_DIR = "/home/user/Workspace/ai/agent/voice-call"
-HERMES_DIR = "/home/user/.hermes/hermes-agent"
+VOICE_CALL_DIR = os.path.expanduser("~/Workspace/ai/agent/voice-call")
+HERMES_DIR = os.path.expanduser("~/.hermes/hermes-agent")
 
 for path in [VOICE_CALL_DIR, os.path.join(VOICE_CALL_DIR, "src"), HERMES_DIR]:
     if path not in sys.path:

@@ -4,10 +4,10 @@ After=network.target
 
 [Service]
 Type=simple
-WorkingDirectory=/home/user/Workspace/ai/agent/openconcho
-ExecStart=/home/user/.nvm/versions/node/v24.11.1/bin/pnpm --filter @openconcho/web dev
+WorkingDirectory=%h/Workspace/ai/agent/openconcho
+ExecStart=%h/.nvm/versions/node/v24.11.1/bin/pnpm --filter @openconcho/web dev
 Restart=on-failure
-Environment=PATH=/home/user/.nvm/versions/node/v24.11.1/bin:/usr/local/bin:/usr/bin:/bin
+Environment=PATH=%h/.nvm/versions/node/v24.11.1/bin:/usr/local/bin:/usr/bin:/bin
 StandardOutput=journal
 StandardError=journal
 

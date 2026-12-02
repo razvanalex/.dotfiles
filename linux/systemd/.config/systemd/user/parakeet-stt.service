@@ -4,8 +4,8 @@ After=network.target
 
 [Service]
 Type=simple
-WorkingDirectory=/home/user/Workspace/ai/stt/parakeet-python
-ExecStart=/home/user/Workspace/ai/stt/parakeet-python/.venv/bin/python app.py
+WorkingDirectory=%h/Workspace/ai/stt/parakeet-python
+ExecStart=%h/Workspace/ai/stt/parakeet-python/.venv/bin/python app.py
 Restart=on-failure
 RestartSec=5
 

@@ -32,7 +32,7 @@ hl.bind(mainMod .. " + R", hl.dsp.exec_cmd("qs ipc call dictation toggle"), { de
 -- (neovim's normal mode, etc.) -- the dismiss only happens if the panel
 -- is open, and neovim keeps receiving Escape either way.
 hl.bind("Escape", hl.dsp.exec_cmd("qs ipc call dictation dismiss"), { description = "AI: Dismiss dictation", non_consuming = true })
-hl.bind(mainMod .. " + ALT + V", hl.dsp.exec_cmd("/home/user/.dotfiles/linux/quickshell/.config/quickshell/scripts/ai/quickshell_hermes_service.py voice start"), { description = "AI: Voice assistant" })
+hl.bind(mainMod .. " + ALT + V", hl.dsp.exec_cmd(vars.home .. "/.dotfiles/linux/quickshell/.config/quickshell/scripts/ai/quickshell_hermes_service.py voice start"), { description = "AI: Voice assistant" })
 
 -- Shell (Quickshell panels & controls)
 hl.bind(mainMod .. " + D", hl.dsp.exec_cmd("qs ipc call search toggle"), { description = "Shell: Launcher (search)" })

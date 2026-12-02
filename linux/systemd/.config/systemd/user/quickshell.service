@@ -7,7 +7,7 @@ After=hyprland.target
 [Service]
 Type=simple
 Environment="QS_ICON_THEME=MoreWaita"
-Environment="XDG_DATA_DIRS=/home/user/.local/share:/usr/local/share:/usr/share:/var/lib/flatpak/exports/share:/home/user/.local/share/flatpak/exports/share"
+Environment="XDG_DATA_DIRS=%h/.local/share:/usr/local/share:/usr/share:/var/lib/flatpak/exports/share:%h/.local/share/flatpak/exports/share"
 ExecStart=/usr/bin/env quickshell
 Restart=on-failure
 RestartSec=1s

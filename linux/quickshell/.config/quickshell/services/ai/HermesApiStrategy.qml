@@ -43,7 +43,7 @@ ApiStrategy {
                 const data = JSON.parse(jsonStr);
                 const prompt = data.prompt || "";
                 const escapedPrompt = CF.StringUtils.shellSingleQuoteEscape(prompt);
-                let cmd = `/home/user/.dotfiles/linux/quickshell/.config/quickshell/scripts/ai/quickshell_hermes_service.py text`;
+                let cmd = `${Quickshell.env("HOME")}/.dotfiles/linux/quickshell/.config/quickshell/scripts/ai/quickshell_hermes_service.py text`;
                 if (data.model) cmd += ` --model ${CF.StringUtils.shellSingleQuoteEscape(data.model)}`;
                 if (data.provider) cmd += ` --provider ${CF.StringUtils.shellSingleQuoteEscape(data.provider)}`;
                 if (data.base_url) cmd += ` --base-url ${CF.StringUtils.shellSingleQuoteEscape(data.base_url)}`;

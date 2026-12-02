@@ -4,13 +4,13 @@ After=network.target
 
 [Service]
 Type=simple
-WorkingDirectory=/home/user/Workspace/ai/tts/omnivoice
-ExecStart=/home/user/Workspace/ai/tts/omnivoice/.venv/bin/python /home/user/Workspace/ai/tts/omnivoice/server/omnivoice_server.py
+WorkingDirectory=%h/Workspace/ai/tts/omnivoice
+ExecStart=%h/Workspace/ai/tts/omnivoice/.venv/bin/python %h/Workspace/ai/tts/omnivoice/server/omnivoice_server.py
 Environment=OMNI_PORT=59452
 Environment=OMNI_DEVICE=cuda:0
 Environment=OMNI_TOKENIZER_DEVICE=cpu
 Environment=OMNI_IDLE_UNLOAD_S=1800
-Environment=OMNI_REGISTRY=/home/user/Workspace/ai/tts/tts-router/voices.json
+Environment=OMNI_REGISTRY=%h/Workspace/ai/tts/tts-router/voices.json
 Environment=PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
 Restart=on-failure
 RestartSec=5

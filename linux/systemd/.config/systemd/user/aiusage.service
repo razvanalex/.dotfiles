@@ -1,6 +1,6 @@
 [Unit]
 Description=AI subscription usage poller + local REST endpoint (aiusage)
-Documentation=file:///home/user/.dotfiles/linux/quickshell/.config/quickshell/scripts/aiusage/daemon.py
+Documentation=file://%h/.dotfiles/linux/quickshell/.config/quickshell/scripts/aiusage/daemon.py
 After=network-online.target
 
 [Service]
@@ -16,7 +16,7 @@ Environment=AIUSAGE_PROVIDERS=antigravity,opencode,copilot,openrouter
 # Antigravity groups as codex accounts. Loopback only; holds no token, calls no
 # provider, ignores the Authorization header. Unset to make those routes 404.
 Environment=AIUSAGE_T3_HUB=1
-ExecStart=/usr/bin/python3 /home/user/.dotfiles/linux/quickshell/.config/quickshell/scripts/aiusage/daemon.py --serve
+ExecStart=/usr/bin/python3 %h/.dotfiles/linux/quickshell/.config/quickshell/scripts/aiusage/daemon.py --serve
 Restart=always
 RestartSec=5
 

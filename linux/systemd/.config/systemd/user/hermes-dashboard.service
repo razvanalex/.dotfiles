@@ -6,9 +6,9 @@ After=network.target
 Type=simple
 Environment="DISPLAY=:0"
 Environment="CUA_DRIVER_RS_ENABLE_WAYLAND=1"
-Environment="HERMES_HOME=/home/user/.hermes"
-Environment="PATH=/home/user/.hermes/hermes-agent/venv/bin:/home/user/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
-ExecStart=/home/user/.hermes/hermes-agent/venv/bin/python -m hermes_cli.main -p default dashboard --no-open --host 0.0.0.0 --port 9119
+Environment="HERMES_HOME=%h/.hermes"
+Environment="PATH=%h/.hermes/hermes-agent/venv/bin:%h/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+ExecStart=%h/.hermes/hermes-agent/venv/bin/python -m hermes_cli.main -p default dashboard --no-open --host 0.0.0.0 --port 9119
 Restart=always
 RestartSec=5
 

@@ -5,7 +5,7 @@ After=hyprland.target quickshell.service
 
 [Service]
 Type=simple
-ExecStart=/home/user/.config/hypr/scripts/wait-for-tray.sh /usr/bin/solaar -w hide
+ExecStart=%h/.config/hypr/scripts/wait-for-tray.sh /usr/bin/solaar -w hide
 Restart=always
 RestartSec=3s
 

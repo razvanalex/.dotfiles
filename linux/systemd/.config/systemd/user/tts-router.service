@@ -4,9 +4,9 @@ After=network.target cosyvoice-server.service
 
 [Service]
 Type=simple
-WorkingDirectory=/home/user/Workspace/ai/tts/tts-router
-ExecStart=/home/user/Workspace/ai/tts/tts-router/.venv/bin/python /home/user/Workspace/ai/tts/tts-router/tts_router.py
-Environment=OMNI_ROOT=/home/user/Workspace/ai/tts/tts-router
+WorkingDirectory=%h/Workspace/ai/tts/tts-router
+ExecStart=%h/Workspace/ai/tts/tts-router/.venv/bin/python %h/Workspace/ai/tts/tts-router/tts_router.py
+Environment=OMNI_ROOT=%h/Workspace/ai/tts/tts-router
 Environment=ROUTER_PORT=59450
 Environment=ROUTER_DEFAULT_ENGINE=cosyvoice
 Environment=ROUTER_COSYVOICE=http://127.0.0.1:59451
