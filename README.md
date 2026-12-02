@@ -1,22 +1,64 @@
 # .dotfiles
 
+Linux and macOS dotfiles, stowed from one repo laid out as `common/`, `linux/` and `macos/`.
+
 ## Quick install
-Run the following command to install dependencies, kitty, nvim, and others:
-``` bash
-curl -L https://raw.githubusercontent.com/razvanalex/.dotfiles/main/install | bash
+
+```bash
+git clone --recurse-submodules https://github.com/razvanalex/.dotfiles.git ~/.dotfiles
+~/.dotfiles/install
 ```
 
-## Manual Installation 
+The installer provisions the components the host needs: with a graphical session it also
+installs the desktop, terminal and font packages; in a container or a plain ssh shell it
+stops at the shell tools. A plain run only fills gaps — `--update` also upgrades what is
+already there.
 
-To start fresh, clone the dotfiles:
-``` bash
-git clone --recurse-submodules https://github.com/razvanalex/.dotfiles.git 
+## Components
+
+| component | provides |
+|---|---|
+| `core` | system CLI packages (apt, dnf, or Homebrew on macOS) |
+| `shell` | oh-my-zsh, plugins, powerlevel10k |
+| `mux` | tmux, TPM, herdr |
+| `editor` | neovim (`update_nvim` when present, else the distribution package) |
+| `fzf` | fzf from source |
+| `desktop` | Wayland/Hyprland packages (Linux only) |
+| `terminal` | kitty |
+| `fonts` | Nerd fonts |
+| `apps` | Flatpaks and snaps (macOS: casks) |
+| `ai` | AI models and services |
+
+```bash
+./install --components core shell mux   # explicit selection
+./install --without desktop apps        # drop from the detected set
+./install --update                      # also upgrade the tools
+./install --dotfiles                    # only pull and stow
+./install --write-config                # remember this host's selection
 ```
 
-Then, use GNU stow to install the dotfiles. In addition, you need to install a
-NERDFont and the packages. The installation script installs all directories
-from the repository, and the packages for Ubuntu-based and RHEL-based systems.
+The selection is kept per host in `~/.config/dotfiles/install.conf`; command-line flags
+win over it, and it wins over detection.
 
-## Local Configs
+Stowing is complete regardless of the components, because config files are inert and the
+binaries are what differ between machines. `~/.local/bin` is stowed without folding: other
+installers drop their own shims there.
 
-Use `.profile` or `.zprofile` to set local env variables.
+## Manual installation
+
+```bash
+git clone --recurse-submodules https://github.com/razvanalex/.dotfiles.git
+cd .dotfiles
+stow -d common -t ~ bash herdr kitty tmux zsh
+stow --no-folding -d common -t ~ bin
+stow -d linux  -t ~ hypr quickshell systemd    # linux only
+```
+
+Each group is its own stow root. You still need a Nerd Font and the system packages.
+
+Neovim here is the `/opt` release build driven by `update_nvim`, not the package of the
+same name: the package would install a second binary that the `/usr/local/bin` one shadows.
+
+## Local configs
+
+Use `.profile` or `.zprofile` to set local environment variables.
