@@ -8,6 +8,7 @@ else
     FONTS_PATH="$HOME/.local/share/fonts"
 fi
 OMZ_PATH="$HOME/.oh-my-zsh"
+PYENV_PATH="$HOME/.pyenv"
 TPM_PATH="$HOME/.tmux/plugins/tpm"
 FZF_PATH="$HOME/.fzf"
 DOTFILES_PATH="$HOME/.dotfiles"
@@ -654,6 +655,16 @@ install_omz() {
     clone_or_pull "https://github.com/romkatv/powerlevel10k.git" "$themes_path/powerlevel10k"
 }
 
+install_pyenv() {
+    if [ -d "$PYENV_PATH" ]; then
+        log_info "pyenv present; skipping"
+        return 0
+    fi
+    log_info "Installing pyenv..."
+    curl -fsSL https://pyenv.run | bash
+    die_on_error "pyenv failed"
+}
+
 install_tpm() {
     if [ ! -d "$TPM_PATH" ]; then
         log_info "Installing TPM..."
@@ -1118,6 +1129,7 @@ main() {
     fi
 
     has_component shell && install_omz
+    has_component shell && install_pyenv
     if has_component mux; then
         [ -z "${DISABLE_TMUX+x}" ] && install_tpm
         [ -z "${DISABLE_HERDR+x}" ] && install_herdr
