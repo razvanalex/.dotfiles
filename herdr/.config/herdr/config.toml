@@ -1,6 +1,5 @@
-onboarding = false
 # Herdr configuration
-# Place this file at ~/.config/herdr/config.toml (managed via GNU stow in ~/.dotfiles)
+onboarding = false
 
 [theme]
 # Catppuccin theme
@@ -21,12 +20,7 @@ new_cwd = "follow"
 tab_bar_position = "top"
 prompt_new_tab_name = false
 prompt_new_workspace_name = false
-# Copy only on an explicit Ctrl+C (a retained drag selection is otherwise
-# re-copied on every redraw, which pops the toast while browsing in netrw)
 copy_on_select = false
-# Herdr also pops this toast when an app sends an OSC 52 query (nvim probes that
-# on buffer changes); with no Wayland clipboard in reach nothing is copied.
-# Re-enable once the server runs with WAYLAND_DISPLAY set.
 toast.clipboard.enabled = false
 pane_outer_borders = false
 pane_scrollbars = false
@@ -89,8 +83,8 @@ switch_tab = "prefix+1..9"
 rename_tab = "prefix+comma"
 
 # Workspaces / Sessions (tmux style)
-workspace_picker = "prefix+s"
-goto = "prefix+w"
+goto = "prefix+s"
+workspace_picker = "prefix+w"
 rename_workspace = "prefix+shift+w"
 new_workspace = "prefix+shift+n"
 new_worktree = "prefix+shift+g"
