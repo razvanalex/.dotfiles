@@ -25,6 +25,8 @@ ALL_COMPONENTS="core shell mux editor fzf desktop terminal fonts apps ai hardwar
 SELECTED=""
 UPDATE=0
 CONFIG_FILE="${XDG_CONFIG_HOME:-$HOME/.config}/dotfiles/install.conf"
+ZSHRC_PREEXISTED=""
+[ -e "$HOME/.zshrc" ] && ZSHRC_PREEXISTED=1
 
 log() {
     local level="$1"
@@ -564,8 +566,9 @@ install_omz() {
         KEEP_ZSHRC=yes RUNZSH=no CHSH=no sh -c "$(curl -fsSL https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/master/tools/install.sh)" "" --unattended
         die_on_error "omz failed"
         # OMZ writes its own template .zshrc when none exists, which then blocks stowing ours.
-        if [ -f "$HOME/.zshrc" ] && [ ! -L "$HOME/.zshrc" ] && grep -q "come from bash you might have to change" "$HOME/.zshrc" 2>/dev/null; then
+        if [ -z "$ZSHRC_PREEXISTED" ] && [ -f "$HOME/.zshrc" ] && [ ! -L "$HOME/.zshrc" ]; then
             rm -f "$HOME/.zshrc"
+            log_info "dropped the .zshrc OMZ generated, the repo ships one"
         fi
     elif [ "${UPDATE:-0}" = "1" ]; then
         log_info "Updating OMZ..."
