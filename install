@@ -605,8 +605,12 @@ install_fzf() {
     if ! command -v fzf &>/dev/null; then
         log_info "Installing fzf from source..."
 
-        git clone --depth 1 https://github.com/junegunn/fzf.git "$FZF_PATH" && \
-            "$FZF_PATH/install" --all
+        if [ -d "$FZF_PATH/.git" ]; then
+            git -C "$FZF_PATH" pull --ff-only
+        else
+            [ -e "$FZF_PATH" ] && rm -rf "$FZF_PATH"
+            git clone --depth 1 https://github.com/junegunn/fzf.git "$FZF_PATH"
+        fi && "$FZF_PATH/install" --all
 
         log_if_failed "fzf failed"
 
@@ -648,19 +652,25 @@ install_kitty() {
     if ! command -v kitty &> /dev/null; then
         log_info "Installing kitty..."
 
-        curl -L https://sw.kovidgoyal.net/kitty/installer.sh | sh /dev/stdin launch=n && \
-            ln -sf "$HOME"/.local/kitty.app/bin/kitty "$HOME"/.local/kitty.app/bin/kitten && \
-            $SUDO ln -s "$HOME"/.local/kitty.app/bin/kitty /usr/bin/kitty && \
-            mkdir -p "$HOME"/.local/share/applications && \
-            cp "$HOME"/.local/kitty.app/share/applications/kitty.desktop "$HOME"/.local/share/applications/ && \
-            sed -i "s|Icon=kitty|Icon=/home/$USER/.local/kitty.app/share/icons/hicolor/256x256/apps/kitty.png|g" "$HOME"/.local/share/applications/kitty*.desktop && \
+        curl -L https://sw.kovidgoyal.net/kitty/installer.sh | sh /dev/stdin launch=n
+        log_if_failed "the kitty installer failed"
+
+        ln -sf "$HOME"/.local/kitty.app/bin/kitty "$HOME"/.local/kitty.app/bin/kitten 2>/dev/null
+        $SUDO ln -sf "$HOME"/.local/kitty.app/bin/kitty /usr/bin/kitty 2>/dev/null
+        mkdir -p "$HOME"/.local/share/applications
+        if [ -f "$HOME"/.local/kitty.app/share/applications/kitty.desktop ]; then
+            cp "$HOME"/.local/kitty.app/share/applications/kitty.desktop "$HOME"/.local/share/applications/
+            sed -i "s|Icon=kitty|Icon=/home/$USER/.local/kitty.app/share/icons/hicolor/256x256/apps/kitty.png|g" "$HOME"/.local/share/applications/kitty*.desktop
             sed -i "s|Exec=kitty|Exec=/home/$USER/.local/kitty.app/bin/kitty|g" "$HOME"/.local/share/applications/kitty*.desktop
+        else
+            log_warn "no kitty.desktop from the installer; nothing to register"
+        fi
 
-        log_if_failed "installing kitty failed"
-
-        log_info "setting default terminal to kitty..."
-        $SUDO update-alternatives --install /usr/bin/x-terminal-emulator x-terminal-emulator /usr/bin/kitty 50
-        log_if_failed "error setting default terminal"
+        if [ -x /usr/bin/kitty ]; then
+            log_info "setting default terminal to kitty..."
+            $SUDO update-alternatives --install /usr/bin/x-terminal-emulator x-terminal-emulator /usr/bin/kitty 50
+            log_if_failed "error setting default terminal"
+        fi
 
         if command -v gnome-shell &>/dev/null; then
             log_info "setting gnome default terminal to kitty..."
