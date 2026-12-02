@@ -186,6 +186,10 @@ detect_components() {
     local sel="core shell mux editor fzf"
     if in_container || ! has_graphical_session; then
         echo "$sel"
+    elif [ "$(uname -s)" = "Darwin" ]; then
+        # The desktop component is the Wayland/Hyprland package set, which has no
+        # counterpart here; the terminal and fonts do.
+        echo "$sel terminal fonts"
     else
         echo "$sel desktop terminal fonts"
     fi
