@@ -500,8 +500,15 @@ install_dotfiles() {
                     continue ;;
             esac
             log_info "stow $group/$name"
-            stow -d "$group" -t "$HOME" -D "$name"
-            stow -d "$group" -t "$HOME" --adopt "$name"
+            case "$name" in
+                bin)
+                    # ~/.local/bin is shared with third-party installers. Folding it into the
+                    # repo turns every shim they drop there into a write into the worktree.
+                    stow -d "$group" -t "$HOME" --no-folding "$name" ;;
+                *)
+                    stow -d "$group" -t "$HOME" -D "$name"
+                    stow -d "$group" -t "$HOME" --adopt "$name" ;;
+            esac
         done
     done
 
