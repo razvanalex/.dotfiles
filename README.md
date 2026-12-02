@@ -36,12 +36,13 @@ curl -fsSL https://raw.githubusercontent.com/razvanalex/.dotfiles/main/install |
 | `fonts` | Nerd fonts |
 | `apps` | Flatpaks and snaps (macOS: the casks named in `BREW_CASKS`) |
 | `ai` | AI models and services |
+| `hardware` | libinput quirks (mouse) and liquidctl driver patches (fan controller) |
 
 ```bash
 ./install --components core shell mux   # explicit selection
 ./install --without desktop apps        # drop from the detected set
 ./install --update                      # also upgrade the tools
-./install --dotfiles                    # only pull and stow
+./install --dotfiles                    # only pull, stow and enable the units
 ./install --write-config                # remember this host's selection
 ```
 
@@ -53,6 +54,16 @@ on a Mac are hand-installed anyway, which brew cannot see, so no cask list ships
 Stowing is complete regardless of the components, because config files are inert and the
 binaries are what differ between machines. `~/.local/bin` is stowed without folding: other
 installers drop their own shims there.
+
+Systemd user units ship in `linux/systemd`, and stowing only links them — so the installer
+also enables every unit the repository ships and starts the ones a session needs (bar applets,
+clipboard, shell, locker) when a graphical session is present. A unit this host masked stays
+masked. Units the host owns are not in the repository: the security checks, and `t3code`'s
+unit, which the app rewrites on every update with a new runtime path.
+
+`linux/ai`, `linux/libinput` and `linux/liquidctl` are payloads rather than stow packages:
+the first is provisioned by the `ai` component, the other two by `hardware`, because their
+files belong in `/etc` or behind a driver patch rather than in `$HOME`.
 
 ## Manual installation
 
