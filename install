@@ -722,7 +722,6 @@ install_kitty() {
         curl -L https://sw.kovidgoyal.net/kitty/installer.sh | sh /dev/stdin launch=n
         log_if_failed "the kitty installer failed"
 
-        ln -sf "$HOME"/.local/kitty.app/bin/kitty "$HOME"/.local/kitty.app/bin/kitten 2>/dev/null
         $SUDO ln -sf "$HOME"/.local/kitty.app/bin/kitty /usr/bin/kitty 2>/dev/null
         mkdir -p "$HOME"/.local/share/applications
         if [ -f "$HOME"/.local/kitty.app/share/applications/kitty.desktop ]; then
