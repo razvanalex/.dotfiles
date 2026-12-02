@@ -19,5 +19,8 @@ export FZF_DEFAULT_OPTS="--color=bg+:#313244,fg+:#cdd6f4,hl+:#f38ba8,border:#b4b
 # Neovim
 export TRANSPARENT=true
 
+# Rust
+[[ -f "$HOME/.cargo/env" ]] && . "$HOME/.cargo/env"
+
 # Pip
 export PIP_REQUIRE_VIRTUALENV=true
