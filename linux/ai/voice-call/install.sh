@@ -9,8 +9,12 @@ mkdir -p "$AI_DIR"
 
 if [ ! -d "$REPO_DIR" ]; then
     echo "[+] Cloning voice-call repository..."
-    git clone git@github.com:razvanalex/voice-call.git "$REPO_DIR" || \
-        git clone https://github.com/razvanalex/voice-call.git "$REPO_DIR"
+    if ! git clone git@github.com:razvanalex/voice-call.git "$REPO_DIR" 2>/dev/null; then
+        if ! git clone https://github.com/razvanalex/voice-call.git "$REPO_DIR" 2>/dev/null; then
+            echo "[!] voice-call is private and this host has no GitHub credentials; skipping"
+            exit 0
+        fi
+    fi
 fi
 
 cd "$REPO_DIR"
