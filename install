@@ -805,6 +805,15 @@ install_user_units() {
     done
     [ "$absent" -eq 0 ] || log_info "enabled the units present on this host ($absent not in the repo)"
 
+    # hyprland.target is a .target, so the *.service loop above never enables it.
+    # Without this, a fresh machine installs cleanly and then boots to no session.
+    if [ -e "$HOME/.config/systemd/user/hyprland.target" ]; then
+        systemctl --user enable hyprland.target >/dev/null 2>&1
+        log_if_failed "could not enable hyprland.target"
+    else
+        log_info "hyprland.target missing: the graphical session will not start at login"
+    fi
+
     if has_graphical_session && [ "$(systemctl --user is-active hyprland.target 2>/dev/null)" = "active" ]; then
         for unit in $SESSION_UNITS; do
             [ -e "$HOME/.config/systemd/user/$unit.service" ] || continue
@@ -906,7 +915,7 @@ install_dotfiles() {
         for conflict in "${conflicts[@]}"; do
             log_warn "  - $conflict"
         done
-        log_warn "resolve them by hand, or re-run with ADOPT=1 to let stow take the existing files into the repo"
+        log_warn "resolve them by hand, or re-run with ADOPT=1 and then git checkout -- the paths it changed"
         FAILED_STEPS+=("stow conflicts in ${#conflicts[@]} package(s)")
     fi
 

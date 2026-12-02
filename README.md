@@ -22,6 +22,11 @@ being executed:
 curl -fsSL https://raw.githubusercontent.com/razvanalex/.dotfiles/main/install | bash -s -- --components core shell mux
 ```
 
+Stow never overwrites a real file. When one is in the way the run ends with `stow conflicts in 1
+package(s)` and exit 1, naming the package — a fresh Ubuntu has its own `.bashrc`, which is the
+usual case. Move those files aside, or re-run with `ADOPT=1`: stow then moves them into the repo,
+so `git checkout --` whatever you did not mean to change.
+
 ## Components
 
 | component | provides |
