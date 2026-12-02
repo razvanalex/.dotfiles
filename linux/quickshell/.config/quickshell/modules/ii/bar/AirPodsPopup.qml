@@ -26,6 +26,23 @@ PanelWindow {
     readonly property real padding: 14
     readonly property string activeMode: AirPods.noiseMode
 
+    // One line that says what the daemon is actually doing: the codec it holds
+    // while connected and the lid it last read while cased. Mic capture is the
+    // privacy dot's job (qs.services.Privacy), not this panel's.
+    readonly property string statusLine: {
+        const bits = [];
+        if (AirPods.connected) {
+            bits.push(Translation.tr("Connected"));
+            if (AirPods.routeLabel !== "")
+                bits.push(AirPods.routeLabel);
+        } else if (AirPods.nearby) {
+            bits.push(Translation.tr("Nearby (in case)"));
+            if (AirPods.lidState !== "")
+                bits.push(Translation.tr("lid") + " " + AirPods.lidState);
+        }
+        return bits.join(" · ");
+    }
+
     function open() {
         root.visible = true;
     }
@@ -137,11 +154,23 @@ PanelWindow {
                     variant: "pro"
                     color: Appearance.colors.colPrimary
                 }
-                StyledText {
+                ColumnLayout {
                     Layout.fillWidth: true
-                    text: AirPods.deviceName || "AirPods"
-                    font.pixelSize: Appearance.font.pixelSize.large
-                    color: Appearance.colors.colOnLayer2
+                    spacing: 1
+
+                    StyledText {
+                        Layout.fillWidth: true
+                        text: AirPods.displayName || "AirPods"
+                        font.pixelSize: Appearance.font.pixelSize.large
+                        color: Appearance.colors.colOnLayer2
+                    }
+                    StyledText {
+                        Layout.fillWidth: true
+                        visible: root.statusLine !== ""
+                        text: root.statusLine
+                        font.pixelSize: Appearance.font.pixelSize.smaller
+                        color: Appearance.colors.colOnLayer1
+                    }
                 }
             }
 
@@ -240,6 +269,13 @@ PanelWindow {
                                 text: batteryCell.modelData.level + "%"
                                 font.pixelSize: Appearance.font.pixelSize.large
                                 color: batteryCell.modelData.level <= 20 ? Appearance.m3colors.m3error : Appearance.colors.colOnLayer2
+                            }
+                            StyledText {
+                                Layout.alignment: Qt.AlignHCenter
+                                visible: glyphBox.isCase && AirPods.lidState !== ""
+                                text: AirPods.lidState === "open" ? Translation.tr("lid open") : Translation.tr("lid closed")
+                                font.pixelSize: Appearance.font.pixelSize.smaller
+                                color: Appearance.colors.colOnLayer1
                             }
                         }
                     }

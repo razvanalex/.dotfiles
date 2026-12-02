@@ -99,7 +99,7 @@ hl.config({
         focus_on_activate = true,
         initial_workspace_tracking = 0,
         middle_click_paste = false,
-        allow_session_lock_restore = true,
+        allow_session_lock_restore = false,
     },
     binds = {
         workspace_back_and_forth = true,

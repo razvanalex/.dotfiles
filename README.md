@@ -59,9 +59,9 @@ installers drop their own shims there.
 ```bash
 git clone --recurse-submodules https://github.com/razvanalex/.dotfiles.git
 cd .dotfiles
-stow -d common -t ~ bash herdr kitty tmux zsh
+stow -d common -t ~ herdr kitty tmux zsh
 stow --no-folding -d common -t ~ bin
-stow -d linux  -t ~ hypr quickshell systemd    # linux only
+stow -d linux  -t ~ bash hypr quickshell systemd    # linux only
 ```
 
 Each group is its own stow root. You still need a Nerd Font and the system packages.

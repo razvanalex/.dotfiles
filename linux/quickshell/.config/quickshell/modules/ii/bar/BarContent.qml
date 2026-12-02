@@ -317,6 +317,10 @@ Item { // Bar content region
                 }
             }
 
+            PrivacyIndicator {
+                Layout.alignment: Qt.AlignVCenter
+            }
+
             AirPodsIndicator {
                 Layout.alignment: Qt.AlignVCenter
             }

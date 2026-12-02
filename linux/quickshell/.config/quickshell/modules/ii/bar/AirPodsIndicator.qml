@@ -52,7 +52,7 @@ MouseArea {
     implicitWidth: rowLayout.implicitWidth + 12
     implicitHeight: Appearance.sizes.barHeight
 
-    visible: AirPods.connected
+    visible: AirPods.present
     enabled: visible
 
     acceptedButtons: Qt.LeftButton | Qt.RightButton
@@ -64,7 +64,10 @@ MouseArea {
             popupOpen = !popupOpen;
             break;
         case Qt.RightButton:
-            // cycle listening mode without opening anything
+            // cycle listening mode without opening anything; commands need a
+            // live AACP link, so a nearby-only entry has nothing to cycle
+            if (!AirPods.connected)
+                break;
             {
                 const order = ["off", "transparency", "adaptive", "anc"];
                 const idx = order.indexOf(AirPods.noiseMode);

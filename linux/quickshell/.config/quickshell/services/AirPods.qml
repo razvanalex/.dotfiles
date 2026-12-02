@@ -58,6 +58,40 @@ Singleton {
     property bool caseReportStale: false
     property bool lastCaseReadValid: true
 
+    // Proximity: the pods are nearby (BLE only, typically in the case) but
+    // hold no AACP link to this host. The daemon names them from their last
+    // connection and streams their case battery over the same socket.
+    property bool nearby: false
+    property string nearbyName: ""
+    property int nearbyProductId: 0
+    readonly property bool present: connected || nearby
+    readonly property string displayName: connected ? deviceName : (nearby ? nearbyName : "")
+
+    // Case lid: "open" | "closed" | "" (unknown)
+    property string lidState: ""
+
+    // Microphone uplink: the daemon publishes START/STOP, so this means the
+    // pods' mic is actually open and streaming, not merely configured.
+    property bool micKnown: false
+    property bool micActive: false
+    property int micClients: 0
+
+    // Card profile the daemon is holding: "a2dp-sink" (AAC) | "a2dp-sink-sbc"
+    // | "a2dp-sink-sbc_xq" | "off" | "" (unknown)
+    property string routeProfile: ""
+    property string routeSink: ""
+    readonly property string routeLabel: {
+        const table = {
+            "a2dp-sink": "AAC",
+            "a2dp-sink-sbc": "SBC",
+            "a2dp-sink-sbc_xq": "SBC-XQ",
+            "headset-head-unit": "HFP",
+            "headset-head-unit-cvsd": "HFP",
+            "off": "off"
+        };
+        return table[routeProfile] ?? "";
+    }
+
     // ---- AACP constants (from airpods-tui src/bluetooth/aacp.rs) -------
     readonly property int idListeningMode: 0x0D
     readonly property int idEarDetectionConfig: 0x0A
@@ -163,9 +197,28 @@ Singleton {
             root.mac = msg.DeviceConnected.mac ?? "";
             root.product_id = msg.DeviceConnected.product_id ?? 0;
             root.deviceName = friendlyName(root.mac);
+            root.nearby = false;
             resetTransient();
         } else if (msg.DeviceDisconnected !== undefined) {
-            resetAll();
+            // The AACP link is gone, but the case reading and the lid state
+            // stay: they are the last thing the daemon measured, and the case
+            // panel is most useful exactly when the pods are not connected.
+            resetLink();
+        } else if (msg.DeviceNearby !== undefined) {
+            // Broadcast-only presence (in the case): the daemon names it from
+            // its last connection. It must not count as `connected`, or the
+            // controls would offer commands no live link can carry.
+            root.nearby = !!msg.DeviceNearby.mac;
+            root.nearbyName = msg.DeviceNearby.name ?? "AirPods";
+            root.nearbyProductId = msg.DeviceNearby.product_id ?? 0;
+            nearbySeen.restart();
+        } else if (msg.MicUplink !== undefined) {
+            root.micKnown = true;
+            root.micActive = msg.MicUplink.active === true;
+            root.micClients = msg.MicUplink.clients ?? 0;
+        } else if (msg.AudioRoute !== undefined) {
+            root.routeProfile = msg.AudioRoute.profile ?? "";
+            root.routeSink = msg.AudioRoute.sink ?? "";
         } else if (msg.AACPEvent !== undefined && msg.AACPEvent.length === 2) {
             handleAacp(msg.AACPEvent[0], msg.AACPEvent[1]);
         }
@@ -183,6 +236,11 @@ Singleton {
                     batteryRight = b.level;
                     break;
                 case 8:
+                    // status 4 = Disconnected: the case is not reporting at all
+                    // (both pods worn, or the case asleep). That is "unknown",
+                    // not "empty" — writing a 0 here paints an empty case red.
+                    if (b.status === 4)
+                        break;
                     // 0 while both pods are worn is "unknown", not empty
                     if (b.level > 0) {
                         batteryCase = b.level;
@@ -238,6 +296,10 @@ Singleton {
             } else if (earLeft === "in" && earRight === "in") {
                 caseReportStale = true;
             }
+        } else if (ev.CaseLid !== undefined) {
+            // "Open" | "Closed" | null (the daemon withdrew the reading when
+            // the link went away mid-report).
+            lidState = ev.CaseLid === "Open" ? "open" : (ev.CaseLid === "Closed" ? "closed" : "");
         }
     }
 
@@ -249,25 +311,35 @@ Singleton {
     function resetTransient() {
         batteryLeft = -1;
         batteryRight = -1;
-        batteryCase = -1;
+        // batteryCase and lidState survive: they are the last measurement the
+        // daemon could make, and a reconnect re-measures them anyway.
         caseReportStale = false;
         lastCaseReadValid = true;
         earLeft = "";
         earRight = "";
-        noiseMode = "";
-        caKnown = false;
-        oneBudAncKnown = false;
-        volumeSwipeKnown = false;
-        adaptiveLevelKnown = false;
-        earDetectionKnown = false;
-        sleepDetectionKnown = false;
-        personalisedVolumeKnown = false;
+        // The pods keep their settings across a dropped link, and the daemon
+        // only forwards them once per session, so forgetting the known flags
+        // here empties the Features section until the next full dump. Keep the
+        // values; a fresh report overwrites them.
+        micKnown = false;
+        micActive = false;
+        micClients = 0;
+        routeProfile = "";
+        routeSink = "";
     }
-    function resetAll() {
+    // The AACP link ended: everything that describes a live session goes, the
+    // case reading and lid stay (see resetTransient).
+    function resetLink() {
         resetTransient();
         mac = "";
         deviceName = "";
         product_id = 0;
+    }
+    function resetAll() {
+        resetLink();
+        nearby = false;
+        nearbyName = "";
+        nearbyProductId = 0;
     }
 
     // ---- socket lifecycle -----------------------------------------------
@@ -317,5 +389,20 @@ Singleton {
         repeat: true
         running: root.connected
         onTriggered: root.deviceName = Qt.binding(() => root.friendlyName(root.mac))
+    }
+
+    Timer {
+        // A nearby entry that stops broadcasting (pods carried out of range)
+        // must not linger; the daemon expires its own entries on a TTL, and
+        // this mirrors that on the client side.
+        id: nearbySeen
+        interval: 180000
+        repeat: false
+        running: root.nearby && !root.connected
+        onTriggered: {
+            root.nearby = false;
+            root.nearbyName = "";
+            root.nearbyProductId = 0;
+        }
     }
 }
