@@ -1,11 +1,16 @@
 #!/bin/bash
 
+set -o pipefail
+
 DOTFILES_REPO="https://github.com/razvanalex/.dotfiles.git"
 FONTS_PATH="$HOME/.local/share/fonts"
 OMZ_PATH="$HOME/.oh-my-zsh"
 TPM_PATH="$HOME/.tmux/plugins/tpm"
 FZF_PATH="$HOME/.fzf"
 DOTFILES_PATH="$HOME/.dotfiles"
+
+# Every step that reports a failure lands here; the summary at the end reads it.
+FAILED_STEPS=()
 
 # Usage: log level message
 log() {
@@ -73,8 +78,24 @@ log_if_failed() {
     local msg=$1
 
     if [ $rc -ne 0 ]; then
+        FAILED_STEPS+=("$msg")
         log_error "command failed: $msg"
     fi
+}
+
+# Report the run honestly instead of always claiming success.
+finish() {
+    if [ ${#FAILED_STEPS[@]} -eq 0 ]; then
+        log_info "All steps completed successfully."
+        return 0
+    fi
+
+    log_critical "Finished with ${#FAILED_STEPS[@]} failed step(s):"
+    local step
+    for step in "${FAILED_STEPS[@]}"; do
+        log_error "  - $step"
+    done
+    return 1
 }
 
 clone_or_pull() {
@@ -489,7 +510,13 @@ install_dotfiles() {
     log_info "Installing new dotfiles"
     # Packages live in common/ plus one directory per OS, so the OS decides what
     # gets stowed: no skip list to keep in sync when a package is added.
-    local group pkg name
+    # Plain stow keeps the repo untouched. ADOPT=1 restores the old behaviour of
+    # letting stow move the existing files into the repo - a merge the caller has to
+    # ask for deliberately, because it silently rewrites the tracked content.
+    local group pkg name detail stow_log
+    local conflicts=()
+    stow_log=$(mktemp)
+
     for group in common $([ "$(uname -s)" = Darwin ] && echo macos || echo linux); do
         [ -d "$group" ] || continue
         for pkg in "$group"/*/; do
@@ -504,19 +531,39 @@ install_dotfiles() {
                 bin)
                     # ~/.local/bin is shared with third-party installers. Folding it into the
                     # repo turns every shim they drop there into a write into the worktree.
-                    stow -d "$group" -t "$HOME" --no-folding "$name" ;;
+                    stow -d "$group" -t "$HOME" --no-folding -R "$name" 2>"$stow_log" ;;
                 *)
-                    stow -d "$group" -t "$HOME" -D "$name"
-                    stow -d "$group" -t "$HOME" --adopt "$name" ;;
+                    if [ "${ADOPT:-0}" = "1" ]; then
+                        stow -d "$group" -t "$HOME" -D "$name" 2>"$stow_log" &&
+                            stow -d "$group" -t "$HOME" --adopt "$name" 2>>"$stow_log"
+                    else
+                        stow -d "$group" -t "$HOME" -R "$name" 2>"$stow_log"
+                    fi ;;
             esac
+            if [ $? -ne 0 ]; then
+                detail=$(grep -m1 -E 'cannot stow|not owned|existing target' "$stow_log" | sed 's/^ *//')
+                conflicts+=("$group/$name: ${detail:-stow failed}")
+            fi
         done
     done
+    rm -f "$stow_log"
 
-    if [ -z "${DISABLE_TMUX+x}" ]; then
+    if [ ${#conflicts[@]} -gt 0 ]; then
+        log_warn "stow could not link ${#conflicts[@]} package(s):"
+        local conflict
+        for conflict in "${conflicts[@]}"; do
+            log_warn "  - $conflict"
+        done
+        log_warn "resolve them by hand, or re-run with ADOPT=1 to let stow take the existing files into the repo"
+        FAILED_STEPS+=("stow conflicts in ${#conflicts[@]} package(s)")
+    fi
+
+    if [ -z "${DISABLE_TMUX+x}" ] && [ -d "$TPM_PATH" ]; then
         # Update tmux plugins
         log_info "Updating tmux plugins"
         "$TPM_PATH"/tpm && \
         "$TPM_PATH"/scripts/install_plugins.sh
+        log_if_failed "updating tmux plugins failed"
     fi
 }
 
@@ -526,6 +573,7 @@ show_help() {
     echo "Options:"
     echo "  (no flags)     Install Core CLI + Desktop Tools + Dotfiles (Default)"
     echo "  --apps         Also install Desktop GUI Apps (Flatpaks & Snaps)"
+    echo "  --dotfiles     Only pull and stow the dotfiles (no package installation)"
     echo "  --ai           Also provision AI models & services"
     echo "  --all          Complete workstation setup (Core + Desktop + Apps + AI)"
     echo "  -h, --help     Show this help message"
@@ -534,6 +582,7 @@ show_help() {
 main() {
     local install_apps_flag=0
     local install_ai_flag=0
+    local dotfiles_only=0
 
     for arg in "$@"; do
         case "$arg" in
@@ -547,6 +596,9 @@ main() {
                 install_apps_flag=1
                 install_ai_flag=1
                 ;;
+            --dotfiles)
+                dotfiles_only=1
+                ;;
             -h|--help)
                 show_help
                 exit 0
@@ -557,7 +609,19 @@ main() {
         esac
     done
 
-    source /etc/os-release
+    if [ "$dotfiles_only" = "1" ]; then
+        install_dotfiles
+        if [ -z "${DISABLE_HERDR+x}" ]; then
+            install_herdr_completion
+        fi
+        finish || exit 1
+        return 0
+    fi
+
+    if [ -r /etc/os-release ]; then
+        # shellcheck disable=SC1091
+        source /etc/os-release
+    fi
     if [ "$ID" == "ubuntu" ]; then
         install_ubuntu_core_packages
         install_ubuntu_desktop_packages
@@ -594,7 +658,7 @@ main() {
         install_ai
     fi
 
-    log_info "Installation completed successfully!"
+    finish || exit 1
 }
 
 main "$@"
