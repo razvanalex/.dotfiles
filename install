@@ -349,6 +349,11 @@ install_apps() {
         return 0
     fi
 
+    if in_container; then
+        log_info "running in a container: there is no desktop to put snaps or flatpaks in, skipping apps"
+        return 0
+    fi
+
     log_info "=========================================="
     log_info "  Installing GUI Apps (Snaps & Flatpaks)  "
     log_info "=========================================="
@@ -425,6 +430,10 @@ install_apps() {
 
 # Provision AI services
 install_ai() {
+    if in_container; then
+        log_info "running in a container: AI services need a user session and model storage, skipping ai"
+        return 0
+    fi
     log_info "=========================================="
     log_info "  Provisioning AI Workstation Services    "
     log_info "=========================================="
@@ -577,7 +586,7 @@ pkg_install() {
 install_neovim() {
     local updater=""
     local candidate
-    for candidate in "$HOME/.local/bin/update_nvim" /opt/nvim/update_nvim; do
+    for candidate in "$HOME/.local/bin/update_nvim" /opt/nvim/update_nvim "$DOTFILES_PATH/common/bin/.local/bin/update_nvim"; do
         if [ -x "$candidate" ]; then
             updater="$candidate"
             break
