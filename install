@@ -3,7 +3,11 @@
 set -o pipefail
 
 DOTFILES_REPO="https://github.com/razvanalex/.dotfiles.git"
-FONTS_PATH="$HOME/.local/share/fonts"
+if [ "$(uname -s)" = "Darwin" ]; then
+    FONTS_PATH="$HOME/Library/Fonts"
+else
+    FONTS_PATH="$HOME/.local/share/fonts"
+fi
 OMZ_PATH="$HOME/.oh-my-zsh"
 TPM_PATH="$HOME/.tmux/plugins/tpm"
 FZF_PATH="$HOME/.fzf"
@@ -11,6 +15,22 @@ DOTFILES_PATH="$HOME/.dotfiles"
 
 # Every step that reports a failure lands here; the summary at the end reads it.
 FAILED_STEPS=()
+# Packages this release or PPA does not provide; reported, not treated as a failure.
+SKIPPED=()
+
+# sudo only when we are not root: containers run as root and have no sudo at all.
+if [ "$(id -u)" -eq 0 ]; then
+    SUDO=""
+else
+    SUDO="sudo"
+fi
+
+# Everything the installer can provision. Stowing is separate and always complete:
+# config files are inert, the binaries are what differ between hosts.
+ALL_COMPONENTS="core shell mux editor fzf desktop terminal fonts apps ai"
+SELECTED=""
+UPDATE=0
+CONFIG_FILE="${XDG_CONFIG_HOME:-$HOME/.config}/dotfiles/install.conf"
 
 # Usage: log level message
 log() {
@@ -85,13 +105,20 @@ log_if_failed() {
 
 # Report the run honestly instead of always claiming success.
 finish() {
+    local step
+    if [ ${#SKIPPED[@]} -gt 0 ]; then
+        log_warn "skipped ${#SKIPPED[@]} package(s) this release does not provide:"
+        for step in "${SKIPPED[@]}"; do
+            log_warn "  - $step"
+        done
+    fi
+
     if [ ${#FAILED_STEPS[@]} -eq 0 ]; then
         log_info "All steps completed successfully."
         return 0
     fi
 
     log_critical "Finished with ${#FAILED_STEPS[@]} failed step(s):"
-    local step
     for step in "${FAILED_STEPS[@]}"; do
         log_error "  - $step"
     done
@@ -105,19 +132,101 @@ clone_or_pull() {
     if [ ! -d "$path" ]; then
         git clone "$repo" "$path"
         die_on_error "failed to clone $repo to $path"
-    else
+    elif [ "${UPDATE:-0}" = "1" ]; then
         (cd "$path" && git pull)
         log_if_failed "repo $repo update failed"
+    else
+        log_debug "already present: $path"
     fi
+}
+
+# A container has no session and often no systemd: the desktop, terminal and font
+# steps make no sense there, even though the config files do.
+in_container() {
+    if [ -f /.dockerenv ] || [ -f /run/.containerenv ]; then
+        return 0
+    fi
+    if [ -n "${container:-}" ]; then
+        return 0
+    fi
+    grep -qaE '(docker|lxc|podman|kubepods)' /proc/1/cgroup 2>/dev/null
+}
+
+has_component() {
+    case " $SELECTED " in
+        *" $1 "*) return 0 ;;
+        *) return 1 ;;
+    esac
+}
+
+# A graphical session exists even when the installer runs over ssh, where DISPLAY
+# and WAYLAND_DISPLAY are not in the environment. Ask logind instead.
+has_graphical_session() {
+    if [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; then
+        return 0
+    fi
+    command -v loginctl >/dev/null 2>&1 || return 1
+    local session
+    for session in $(loginctl list-sessions --no-legend 2>/dev/null | awk '{print $1}'); do
+        case "$(loginctl show-session "$session" -p Type --value 2>/dev/null)" in
+            wayland|x11) return 0 ;;
+        esac
+    done
+    return 1
+}
+
+detect_components() {
+    local sel="core shell mux editor fzf"
+    if in_container || ! has_graphical_session; then
+        echo "$sel"
+    else
+        echo "$sel desktop terminal fonts"
+    fi
+}
+
+load_config() {
+    [ -r "$CONFIG_FILE" ] || return 1
+    # shellcheck disable=SC1090
+    . "$CONFIG_FILE"
+    [ -n "${COMPONENTS:-}" ] && SELECTED="$COMPONENTS"
+    [ "${CONFIG_UPDATE:-0}" = "1" ] && UPDATE=1
+    return 0
+}
+
+write_config() {
+    mkdir -p "$(dirname "$CONFIG_FILE")"
+    {
+        echo "# dotfiles install config for $(hostname 2>/dev/null || uname -n)"
+        echo "# components: $ALL_COMPONENTS"
+        echo "COMPONENTS=\"$SELECTED\""
+        echo "# set to 1 to also upgrade tools on every run"
+        echo "# CONFIG_UPDATE=1"
+    } >"$CONFIG_FILE"
+    log_info "wrote $CONFIG_FILE"
+}
+
+# A single unavailable name aborts the whole apt transaction, and the names differ
+# between releases and PPAs, so install only what apt can actually see.
+apt_install_available() {
+    local -a available=()
+    local pkg
+    for pkg in "$@"; do
+        if apt-cache show "$pkg" >/dev/null 2>&1; then
+            available+=("$pkg")
+        else
+            SKIPPED+=("$pkg")
+            log_warn "skipping $pkg: not available in this release"
+        fi
+    done
+    [ ${#available[@]} -gt 0 ] || return 0
+    $SUDO apt install -y "${available[@]}"
 }
 
 # Install core packages for Ubuntu systems.
 install_ubuntu_core_packages() {
     log_info "Installing core Ubuntu packages..."
-    sudo apt update && sudo apt install -y software-properties-common curl wget git
-
-    # PPAs
-    sudo add-apt-repository -y ppa:neovim-ppa/unstable
+    $SUDO apt update && $SUDO apt install -y software-properties-common curl wget git
+    log_if_failed "failed installing the bootstrap packages"
 
     local apt_packages=(
         trash-cli
@@ -137,15 +246,14 @@ install_ubuntu_core_packages() {
         btop
         fastfetch
         stow
-        nvim
     )
     
     if [ -z "${DISABLE_TMUX+x}" ]; then
         apt_packages+=(tmux)
     fi
 
-    sudo apt update && \
-    sudo apt install -y "${apt_packages[@]}"
+    $SUDO apt update
+    apt_install_available "${apt_packages[@]}"
     log_if_failed "failed installing core packages"
 
     # Ensure fd is available as fd if only fdfind is installed
@@ -161,9 +269,11 @@ install_ubuntu_core_packages() {
         log_if_failed "failed installing uv"
     fi
 
-    if [ "$SHELL" != "$(which zsh)" ]; then
+    if in_container; then
+        log_info "container: not touching the login shell"
+    elif [ "$SHELL" != "$(which zsh)" ]; then
         log_info "Setting default shell to zsh..."
-        sudo chsh -s "$(which zsh)" "$USER"
+        $SUDO chsh -s "$(which zsh)" "$USER"
         log_if_failed "could not set default shell to zsh"
     fi
 }
@@ -171,10 +281,12 @@ install_ubuntu_core_packages() {
 # Install desktop packages for Ubuntu systems.
 install_ubuntu_desktop_packages() {
     log_info "Installing desktop and Wayland packages..."
-    sudo apt update && sudo apt install -y software-properties-common
+    $SUDO apt update && $SUDO apt install -y software-properties-common
+    log_if_failed "failed installing the bootstrap packages"
 
-    # Add custom PPA for Hyprland ecosystem tools
-    sudo add-apt-repository -y ppa:razvanalex/hyprland-ppa
+    # Hyprland ecosystem tools live in this PPA; without it they get skipped below.
+    $SUDO add-apt-repository -y ppa:razvanalex/hyprland-ppa
+    log_if_failed "could not add ppa:razvanalex/hyprland-ppa; its tools will be skipped"
 
     local desktop_packages=(
         # Wayland & Clipboard
@@ -207,8 +319,8 @@ install_ubuntu_desktop_packages() {
         libportaudio2
     )
 
-    sudo apt update && \
-    sudo apt install -y "${desktop_packages[@]}"
+    $SUDO apt update
+    apt_install_available "${desktop_packages[@]}"
     log_if_failed "failed installing desktop packages"
 }
 
@@ -227,7 +339,7 @@ install_apps() {
         for snap_pkg in "${classic_snaps[@]}"; do
             if ! snap list "$snap_pkg" &>/dev/null; then
                 log_info "Installing snap: $snap_pkg (--classic)"
-                sudo snap install "$snap_pkg" --classic
+                $SUDO snap install "$snap_pkg" --classic
                 log_if_failed "failed installing snap $snap_pkg"
             else
                 log_info "Snap $snap_pkg is already installed."
@@ -237,7 +349,7 @@ install_apps() {
         for snap_pkg in "${standard_snaps[@]}"; do
             if ! snap list "$snap_pkg" &>/dev/null; then
                 log_info "Installing snap: $snap_pkg"
-                sudo snap install "$snap_pkg"
+                $SUDO snap install "$snap_pkg"
                 log_if_failed "failed installing snap $snap_pkg"
             else
                 log_info "Snap $snap_pkg is already installed."
@@ -250,7 +362,7 @@ install_apps() {
     # Flatpaks
     if ! command -v flatpak &>/dev/null; then
         log_info "Installing Flatpak..."
-        sudo apt update && sudo apt install -y flatpak
+        $SUDO apt update && $SUDO apt install -y flatpak
         log_if_failed "failed installing flatpak"
     fi
 
@@ -322,12 +434,46 @@ install_rhel_packages() {
         dnf_packages+=(tmux)
     fi
 
-    sudo dnf update && \
-    sudo dnf install -y "${dnf_packages[@]}"
+    $SUDO dnf update && \
+    $SUDO dnf install -y "${dnf_packages[@]}"
     log_if_failed "failed installing packages"
 
-    sudo chsh -s "$(which zsh)" "$USER"
-    log_if_failed "could not set default shell to zsh"
+    if in_container; then
+        log_info "container: not touching the login shell"
+    else
+        $SUDO chsh -s "$(which zsh)" "$USER"
+        log_if_failed "could not set default shell to zsh"
+    fi
+}
+
+# Neovim is the /opt release build driven by update_nvim, not the apt package:
+# the package would install a second nvim in /usr/bin that this one shadows.
+install_neovim() {
+    local updater=""
+    local candidate
+    for candidate in "$HOME/.local/bin/update_nvim" /opt/nvim/update_nvim; do
+        if [ -x "$candidate" ]; then
+            updater="$candidate"
+            break
+        fi
+    done
+
+    if command -v nvim >/dev/null 2>&1 && [ "${UPDATE:-0}" != "1" ]; then
+        log_info "neovim already present: $(nvim --version 2>/dev/null | head -1)"
+        return 0
+    fi
+
+    if [ -n "$updater" ]; then
+        log_info "neovim via $updater"
+        "$updater"
+        log_if_failed "updating neovim failed"
+    elif [ "$(uname -s)" = "Darwin" ]; then
+        log_warn "neovim is missing and there is no update_nvim; install it with brew"
+    else
+        log_info "neovim is missing and there is no update_nvim; using the distribution package"
+        apt_install_available neovim
+        log_if_failed "installing neovim failed"
+    fi
 }
 
 # Install OMZ
@@ -336,10 +482,12 @@ install_omz() {
         log_info "Installing OMZ..."
         sh -c "$(curl -fsSL https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/master/tools/install.sh)" "" --unattended
         die_on_error "omz failed"
-    else
+    elif [ "${UPDATE:-0}" = "1" ]; then
         log_info "Updating OMZ..."
         "$OMZ_PATH/tools/upgrade.sh"
         log_if_failed "omz failed"
+    else
+        log_info "OMZ present; skipping the upgrade (pass --update)"
     fi
 
     # Install plugins
@@ -358,10 +506,12 @@ install_tpm() {
         log_info "Installing TPM..."
         git clone https://github.com/tmux-plugins/tpm "$TPM_PATH"
         die_on_error "tpm failed"
-    else
+    elif [ "${UPDATE:-0}" = "1" ]; then
         log_info "TPM already installed. Updating..."
         (cd "$TPM_PATH" && git pull)
         log_if_failed "tpm update failed"
+    else
+        log_info "TPM present; skipping the update (pass --update)"
     fi
 }
 
@@ -379,7 +529,7 @@ install_fzf() {
 
         hash -r
 
-    elif [ -d "$FZF_PATH" ]; then
+    elif [ -d "$FZF_PATH" ] && [ "${UPDATE:-0}" = "1" ]; then
         log_info "Updating fzf from sources..."
 
         cd "$FZF_PATH" && git pull && \
@@ -396,12 +546,21 @@ install_fzf() {
 
 # Install kitty
 install_kitty() {
+    if [ "$(uname -s)" = "Darwin" ]; then
+        if [ -d /Applications/kitty.app ] || [ -d "$HOME/Applications/kitty.app" ]; then
+            log_info "kitty.app is present; the Linux installer is not used on macOS"
+        else
+            log_warn "kitty.app is missing on macOS; install it with brew or from the release"
+        fi
+        return 0
+    fi
+
     if ! command -v kitty &> /dev/null; then
         log_info "Installing kitty..."
 
         curl -L https://sw.kovidgoyal.net/kitty/installer.sh | sh /dev/stdin launch=n && \
             ln -sf "$HOME"/.local/kitty.app/bin/kitty "$HOME"/.local/kitty.app/bin/kitten && \
-            sudo ln -s "$HOME"/.local/kitty.app/bin/kitty /usr/bin/kitty && \
+            $SUDO ln -s "$HOME"/.local/kitty.app/bin/kitty /usr/bin/kitty && \
             cp "$HOME"/.local/kitty.app/share/applications/kitty.desktop "$HOME"/.local/share/applications/ && \
             sed -i "s|Icon=kitty|Icon=/home/$USER/.local/kitty.app/share/icons/hicolor/256x256/apps/kitty.png|g" "$HOME"/.local/share/applications/kitty*.desktop && \
             sed -i "s|Exec=kitty|Exec=/home/$USER/.local/kitty.app/bin/kitty|g" "$HOME"/.local/share/applications/kitty*.desktop
@@ -409,7 +568,7 @@ install_kitty() {
         log_if_failed "installing kitty failed"
 
         log_info "setting default terminal to kitty..."
-        sudo update-alternatives --install /usr/bin/x-terminal-emulator x-terminal-emulator /usr/bin/kitty 50
+        $SUDO update-alternatives --install /usr/bin/x-terminal-emulator x-terminal-emulator /usr/bin/kitty 50
         log_if_failed "error setting default terminal"
 
         if command -v gnome-shell &>/dev/null; then
@@ -417,10 +576,12 @@ install_kitty() {
             gsettings set org.gnome.desktop.default-applications.terminal exec 'env -u WAYLAND_DISPLAY x-terminal-emulator'
         fi
 
-    else
+    elif [ "${UPDATE:-0}" = "1" ]; then
         log_info "Kitty already installed. Updating..."
         curl -L https://sw.kovidgoyal.net/kitty/installer.sh | sh /dev/stdin launch=n
         log_if_failed "kitty update failed"
+    else
+        log_info "kitty already installed; skipping the update (pass --update)"
     fi
 }
 
@@ -433,10 +594,12 @@ install_herdr() {
         log_if_failed "installing herdr failed"
 
         hash -r
-    else
+    elif [ "${UPDATE:-0}" = "1" ]; then
         log_info "herdr already installed. Updating..."
         herdr update
         log_if_failed "herdr update failed"
+    else
+        log_info "herdr already installed; skipping the update (pass --update)"
     fi
 }
 
@@ -573,46 +736,90 @@ install_dotfiles() {
 }
 
 show_help() {
-    echo "Usage: ./install [OPTIONS]"
-    echo ""
-    echo "Options:"
-    echo "  (no flags)     Install Core CLI + Desktop Tools + Dotfiles (Default)"
-    echo "  --apps         Also install Desktop GUI Apps (Flatpaks & Snaps)"
-    echo "  --dotfiles     Only pull and stow the dotfiles (no package installation)"
-    echo "  --ai           Also provision AI models & services"
-    echo "  --all          Complete workstation setup (Core + Desktop + Apps + AI)"
-    echo "  -h, --help     Show this help message"
+    cat <<EOF
+Usage: ./install [OPTIONS]
+
+Components: $ALL_COMPONENTS
+  core      system CLI packages (apt/dnf)
+  shell     oh-my-zsh, plugins, powerlevel10k
+  mux       tmux + TPM, herdr
+  editor    neovim (update_nvim when present, else the distro package)
+  fzf       fzf from source
+  desktop   Wayland/Hyprland packages
+  terminal  kitty
+  fonts     Nerd fonts
+  apps      Flatpaks and snaps (macOS: casks)
+  ai        AI services
+
+Options:
+  (no flags)          Install the components this host needs (auto-detected)
+  --components a,b    Replace the selection
+  --without a,b       Drop components from the selection
+  --update            Also upgrade the tools, not just fill the gaps
+  --dotfiles          Only pull and stow the dotfiles
+  --write-config      Write the current selection to $CONFIG_FILE
+  --apps / --ai / --all   Add those components
+  -h, --help          This help
+
+Stowing is always complete: configs are inert, the binaries are what differ per host.
+EOF
 }
-
 main() {
-    local install_apps_flag=0
-    local install_ai_flag=0
+    local components_arg=""
+    local without_arg=""
+    local add_arg=""
     local dotfiles_only=0
+    local write_cfg=0
+    local comp
 
-    for arg in "$@"; do
-        case "$arg" in
-            --apps)
-                install_apps_flag=1
-                ;;
-            --ai)
-                install_ai_flag=1
-                ;;
-            --all)
-                install_apps_flag=1
-                install_ai_flag=1
-                ;;
-            --dotfiles)
-                dotfiles_only=1
-                ;;
-            -h|--help)
-                show_help
-                exit 0
-                ;;
-            *)
-                log_warn "Unknown option: $arg"
-                ;;
+    while [ "$#" -gt 0 ]; do
+        case "$1" in
+            --components)
+                shift
+                components_arg=""
+                while [ "$#" -gt 0 ] && [ "${1#-}" = "$1" ]; do
+                    components_arg="$components_arg ${1//,/ }"
+                    shift
+                done ;;
+            --components=*) components_arg="${1#*=}"; shift ;;
+            --without)
+                shift
+                without_arg=""
+                while [ "$#" -gt 0 ] && [ "${1#-}" = "$1" ]; do
+                    without_arg="$without_arg ${1//,/ }"
+                    shift
+                done ;;
+            --without=*) without_arg="${1#*=}"; shift ;;
+            --apps) add_arg="$add_arg apps"; shift ;;
+            --ai) add_arg="$add_arg ai"; shift ;;
+            --all) add_arg="$ALL_COMPONENTS"; shift ;;
+            --update) UPDATE=1; shift ;;
+            --dotfiles) dotfiles_only=1; shift ;;
+            --write-config) write_cfg=1; shift ;;
+            -h|--help) show_help; exit 0 ;;
+            *) log_warn "Unknown option: $1"; shift ;;
         esac
     done
+
+    # Precedence: explicit flags, then the per-host config file, then detection.
+    if [ -z "$components_arg" ] && [ -z "$add_arg" ] && [ "$dotfiles_only" = "0" ]; then
+        load_config || true
+    fi
+    [ -n "$components_arg" ] && SELECTED="$components_arg"
+    [ -z "$SELECTED" ] && SELECTED="$(detect_components)"
+
+    if [ -n "$without_arg" ]; then
+        for comp in ${without_arg//,/ }; do
+            SELECTED=$(echo " $SELECTED " | sed "s/ $comp / /g")
+        done
+    fi
+    SELECTED=$(echo "$SELECTED $add_arg" | tr " " "\n" | awk "NF && !seen[\$0]++" | tr "\n" " ")
+    SELECTED=${SELECTED% }
+
+    if [ "$write_cfg" = "1" ]; then
+        write_config
+        return 0
+    fi
 
     if [ "$dotfiles_only" = "1" ]; then
         install_dotfiles
@@ -623,44 +830,49 @@ main() {
         return 0
     fi
 
-    if [ -r /etc/os-release ]; then
-        # shellcheck disable=SC1091
-        source /etc/os-release
-    fi
-    if [ "$ID" == "ubuntu" ]; then
-        install_ubuntu_core_packages
-        install_ubuntu_desktop_packages
-    elif [ "$ID" == "almalinux" ] || [ "$ID" == "rhel" ] || [ "$ID" == "fedora" ]; then
-        install_rhel_packages
-    else
-        log_warn "Could not install system packages. Platform not supported! Install them manually."
+    log_info "components: $SELECTED (update: $UPDATE)"
+    for comp in $SELECTED; do
+        case " $ALL_COMPONENTS " in
+            *" $comp "*) ;;
+            *) log_warn "unknown component: $comp" ;;
+        esac
+    done
+
+    if has_component core || has_component desktop; then
+        if [ -r /etc/os-release ]; then
+            # shellcheck disable=SC1091
+            source /etc/os-release
+        fi
+        case "${ID:-}" in
+            ubuntu|debian|pop|linuxmint)
+                has_component core && install_ubuntu_core_packages
+                has_component desktop && install_ubuntu_desktop_packages
+                ;;
+            almalinux|rhel|fedora|centos)
+                has_component core && install_rhel_packages
+                has_component desktop && log_warn "the desktop component is Ubuntu-only; skipping it"
+                ;;
+            *)
+                log_warn "no package mapping for ID='${ID:-unknown}'; install system packages manually"
+                ;;
+        esac
     fi
 
-    install_omz
-    if [ -z "${DISABLE_TMUX+x}" ]; then
-        install_tpm
+    has_component shell && install_omz
+    if has_component mux; then
+        [ -z "${DISABLE_TMUX+x}" ] && install_tpm
+        [ -z "${DISABLE_HERDR+x}" ] && install_herdr
     fi
-    install_fzf
-    if [ -z "${DISABLE_KITTY+x}" ]; then
-        install_kitty
-    fi
-    if [ -z "${DISABLE_HERDR+x}" ]; then
-        install_herdr
-    fi
-    if [ -z "${DISABLE_FONTS+x}" ]; then
-        install_fonts
-    fi
+    has_component editor && install_neovim
+    has_component fzf && install_fzf
+    has_component terminal && [ -z "${DISABLE_KITTY+x}" ] && install_kitty
+    has_component fonts && [ -z "${DISABLE_FONTS+x}" ] && install_fonts
+    has_component apps && install_apps
+    has_component ai && install_ai
+
     install_dotfiles
     if [ -z "${DISABLE_HERDR+x}" ]; then
         install_herdr_completion
-    fi
-
-    if [ $install_apps_flag -eq 1 ]; then
-        install_apps
-    fi
-
-    if [ $install_ai_flag -eq 1 ] || [ "${INSTALL_AI:-0}" = "1" ]; then
-        install_ai
     fi
 
     finish || exit 1

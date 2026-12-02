@@ -1,0 +1,39 @@
+#!/bin/bash
+# Fetch the official Neovim release into /opt and point /usr/local/bin/nvim at it.
+# The arch is detected because the release tarballs are named per architecture.
+set -euo pipefail
+
+case "$(uname -m)" in
+    x86_64|amd64)  NVIM_ARCH="linux-x86_64" ;;
+    aarch64|arm64) NVIM_ARCH="linux-arm64" ;;
+    *) echo "unsupported architecture: $(uname -m)" >&2; exit 1 ;;
+esac
+
+if [ "$(uname -s)" != "Linux" ]; then
+    echo "this updater ships the Linux release tarball; on macOS use brew or the release build" >&2
+    exit 1
+fi
+
+NVIM_URL="https://github.com/neovim/neovim/releases/download/nightly/nvim-${NVIM_ARCH}.tar.gz"
+NVIM_TAR="nvim-${NVIM_ARCH}.tar.gz"
+INSTALL_DIR="/opt/nvim-${NVIM_ARCH}"
+INSTALL_BIN="/usr/local/bin/nvim"
+UPDATER_DEST="/usr/local/bin/update_nvim"
+
+if [ "${EUID:-$(id -u)}" -ne 0 ]; then
+    command -v sudo >/dev/null 2>&1 && exec sudo "$0" "$@"
+    echo "run as root (no sudo available)" >&2
+    exit 1
+fi
+
+[ -e "$UPDATER_DEST" ] || ln -s "$(realpath "$0")" "$UPDATER_DEST"
+
+TMP_DIR="$(mktemp -d)"
+trap 'rm -rf "$TMP_DIR"' EXIT
+
+curl -fL "$NVIM_URL" -o "$TMP_DIR/$NVIM_TAR"
+rm -rf "$INSTALL_DIR"
+tar -C /opt -xzf "$TMP_DIR/$NVIM_TAR"
+ln -sf "$INSTALL_DIR/bin/nvim" "$INSTALL_BIN"
+
+echo "updated neovim: $("$INSTALL_BIN" --version | head -n 1)"
