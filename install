@@ -820,7 +820,7 @@ stow_available() {
 # Units the repo ships, and the subset that makes a session usable right away.
 # Stowing only links the files: without enabling, a fresh box has quickshell and the
 # locker on disk and neither running.
-USER_UNITS="ai-launcher aiusage antigravity-cli-daemon aw-qt blueman-applet cliphist cosyvoice-server herdr-tab-title hermes-dashboard hermes-gateway-reviewer hermes-gateway hermes-voice honcho llm-facade omnivoice-server openconcho-web parakeet-stt quickshell services-page solaar sunshine tmux tts-read tts-router"
+USER_UNITS="ai-launcher aiusage antigravity-cli-daemon aw-qt blueman-applet cliphist cosyvoice-server herdr-tab-title hermes-dashboard hermes-gateway-reviewer hermes-gateway hermes-voice honcho llm-facade omnivoice-server openconcho-web parakeet-stt quickshell services-page solaar sunshine tts-read tts-router"
 SESSION_UNITS="aw-qt blueman-applet cliphist herdr-tab-title quickshell solaar"
 
 install_user_units() {
