@@ -1,5 +1,4 @@
 #!/bin/bash
-
 set -o pipefail
 
 DOTFILES_REPO="https://github.com/razvanalex/.dotfiles.git"
@@ -13,34 +12,26 @@ TPM_PATH="$HOME/.tmux/plugins/tpm"
 FZF_PATH="$HOME/.fzf"
 DOTFILES_PATH="$HOME/.dotfiles"
 
-# Every step that reports a failure lands here; the summary at the end reads it.
 FAILED_STEPS=()
-# Packages this release or PPA does not provide; reported, not treated as a failure.
 SKIPPED=()
 
-# sudo only when we are not root: containers run as root and have no sudo at all.
 if [ "$(id -u)" -eq 0 ]; then
     SUDO=""
 else
     SUDO="sudo"
 fi
 
-# Everything the installer can provision. Stowing is separate and always complete:
-# config files are inert, the binaries are what differ between hosts.
 ALL_COMPONENTS="core shell mux editor fzf desktop terminal fonts apps ai hardware"
 SELECTED=""
 UPDATE=0
 CONFIG_FILE="${XDG_CONFIG_HOME:-$HOME/.config}/dotfiles/install.conf"
 
-# Usage: log level message
 log() {
     local level="$1"
     local message="$2"
     local colour=""
     local reset=""
 
-    # A case instead of an associative array: macOS ships bash 3.2, which has no
-    # declare -A, and this script has to run there.
     case "$level" in
         DEBUG) colour=$'\033[94m' ;;
         INFO) colour=$'\033[92m' ;;
@@ -52,43 +43,36 @@ log() {
         reset=$'\033[0m'
     fi
 
-    # BSD date has no %N, so no milliseconds here.
     local timestamp
     timestamp=$(date +'%d-%m-%y %H:%M:%S')
 
     printf '[%s][%s%s%s]: %s\n' "$timestamp" "$colour" "$level" "$reset" "$message"
 }
-# Usage: log_critical message
 log_critical() {
     local message=$1
     log CRITICAL "$message"
 }
 
-# Usage: log_error message
 log_error() {
     local message=$1
     log ERROR "$message"
 }
 
-# Usage: log_warn message
 log_warn() {
     local message=$1
     log WARN "$message"
 }
 
-# Usage: log_info message
 log_info() {
     local message=$1
     log INFO "$message"
 }
 
-# Usage: log_debug message
 log_debug() {
     local message=$1
     log DEBUG "$message"
 }
 
-# Kills the installed on error
 die_on_error() {
     local rc=$?
     local msg=$1
@@ -99,7 +83,6 @@ die_on_error() {
     fi
 }
 
-# Log error if command failed
 log_if_failed() {
     local rc=$?
     local msg=$1
@@ -110,7 +93,6 @@ log_if_failed() {
     fi
 }
 
-# Report the run honestly instead of always claiming success.
 finish() {
     local step
     if [ ${#SKIPPED[@]} -gt 0 ]; then
@@ -147,8 +129,6 @@ clone_or_pull() {
     fi
 }
 
-# A container has no session and often no systemd: the desktop, terminal and font
-# steps make no sense there, even though the config files do.
 in_container() {
     if [ -f /.dockerenv ] || [ -f /run/.containerenv ]; then
         return 0
@@ -166,8 +146,6 @@ has_component() {
     esac
 }
 
-# A graphical session exists even when the installer runs over ssh, where DISPLAY
-# and WAYLAND_DISPLAY are not in the environment. Ask logind instead.
 has_graphical_session() {
     if [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; then
         return 0
@@ -183,8 +161,6 @@ has_graphical_session() {
 }
 
 detect_components() {
-    # macOS has nothing to detect and no logind to ask: there is no Wayland set to
-    # exclude, and the rest applies whether or not a GUI is running.
     if [ "$(uname -s)" = "Darwin" ]; then
         echo "core shell mux editor fzf terminal fonts"
         return 0
@@ -200,7 +176,6 @@ detect_components() {
 
 load_config() {
     [ -r "$CONFIG_FILE" ] || return 1
-    # shellcheck disable=SC1090
     . "$CONFIG_FILE"
     [ -n "${COMPONENTS:-}" ] && SELECTED="$COMPONENTS"
     [ "${CONFIG_UPDATE:-0}" = "1" ] && UPDATE=1
@@ -223,8 +198,6 @@ write_config() {
     log_info "wrote $CONFIG_FILE"
 }
 
-# A single unavailable name aborts the whole apt transaction, and the names differ
-# between releases and PPAs, so install only what apt can actually see.
 apt_install_available() {
     local -a available=()
     local pkg
@@ -240,7 +213,6 @@ apt_install_available() {
     $SUDO apt install -y "${available[@]}"
 }
 
-# Install core packages for Ubuntu systems.
 install_ubuntu_core_packages() {
     log_info "Installing core Ubuntu packages..."
     $SUDO apt update && $SUDO apt install -y software-properties-common curl wget git
@@ -274,13 +246,11 @@ install_ubuntu_core_packages() {
     apt_install_available "${apt_packages[@]}"
     log_if_failed "failed installing core packages"
 
-    # Ensure fd is available as fd if only fdfind is installed
     if command -v fdfind &>/dev/null && ! command -v fd &>/dev/null; then
         mkdir -p "$HOME/.local/bin"
         ln -sf "$(which fdfind)" "$HOME/.local/bin/fd"
     fi
 
-    # Install uv (Python package manager)
     if ! command -v uv &>/dev/null && [ ! -f "$HOME/.local/bin/uv" ]; then
         log_info "Installing uv (Python package manager)..."
         curl -LsSf https://astral.sh/uv/install.sh | sh
@@ -296,24 +266,20 @@ install_ubuntu_core_packages() {
     fi
 }
 
-# Install desktop packages for Ubuntu systems.
 install_ubuntu_desktop_packages() {
     log_info "Installing desktop and Wayland packages..."
     $SUDO apt update && $SUDO apt install -y software-properties-common
     log_if_failed "failed installing the bootstrap packages"
 
-    # Hyprland ecosystem tools live in this PPA; without it they get skipped below.
     $SUDO add-apt-repository -y ppa:razvanalex/hyprland-ppa
     log_if_failed "could not add ppa:razvanalex/hyprland-ppa; its tools will be skipped"
 
     local desktop_packages=(
-        # Wayland & Clipboard
         wl-clipboard
         wtype
         xclip
         xdotool
 
-        # Hyprland custom tools (from ppa:razvanalex/hyprland-ppa)
         quickshell
         satty
         cliphist
@@ -322,7 +288,6 @@ install_ubuntu_desktop_packages() {
         swww
         airpods-tui
 
-        # Desktop utilities & media tools
         grim
         slurp
         swappy
@@ -342,7 +307,6 @@ install_ubuntu_desktop_packages() {
     log_if_failed "failed installing desktop packages"
 }
 
-# Install GUI applications via Flatpak and Snap.
 install_apps() {
     if [ "$(uname -s)" = "Darwin" ]; then
         install_brew_casks
@@ -358,7 +322,6 @@ install_apps() {
     log_info "  Installing GUI Apps (Snaps & Flatpaks)  "
     log_info "=========================================="
 
-    # Snaps
     if command -v snap &>/dev/null; then
         log_info "Installing Snaps..."
         local classic_snaps=(code-insiders yazi)
@@ -387,7 +350,6 @@ install_apps() {
         log_warn "snapd not found, skipping snap installations."
     fi
 
-    # Flatpaks
     if ! command -v flatpak &>/dev/null; then
         log_info "Installing Flatpak..."
         $SUDO apt update && $SUDO apt install -y flatpak
@@ -428,7 +390,6 @@ install_apps() {
     fi
 }
 
-# Provision AI services
 install_ai() {
     if in_container; then
         log_info "running in a container: AI services need a user session and model storage, skipping ai"
@@ -445,9 +406,6 @@ install_ai() {
     fi
 }
 
-
-# Homebrew is assumed on macOS: it is the first thing anyone installs by hand, and
-# bootstrapping it means a curl-into-sudo prompt in the middle of this script.
 install_brew_packages() {
     if ! command -v brew >/dev/null 2>&1; then
         log_warn "homebrew is missing; install it from https://brew.sh and re-run"
@@ -459,9 +417,6 @@ install_brew_packages() {
         log_warn "Xcode command line tools missing: run xcode-select --install (gcc/make come from there)"
     fi
 
-    # git, zsh, curl and make come from macOS and the Xcode command line tools;
-    # gcc/g++ likewise. Listing them here would brew install duplicates of system
-    # binaries, so only what macOS does not ship is provisioned.
     local formulae=(
         trash-cli
         ripgrep
@@ -497,10 +452,6 @@ install_brew_packages() {
     done
 }
 
-# GUI apps are a per-machine choice, not something the repo should decide: most of this
-# Mac's apps are hand-installed in ~/Applications and brew knows nothing about them, so a
-# hardcoded cask list would duplicate them. BREW_CASKS in install.conf is the list, and
-# BREW_APP_DIR defaults to the per-user directory the Mac already uses (no admin needed).
 install_brew_casks() {
     if ! command -v brew >/dev/null 2>&1; then
         log_warn "homebrew is missing; skipping casks"
@@ -536,7 +487,6 @@ install_brew_casks() {
     done
 }
 
-# Install packages for RHEL systems.
 install_rhel_packages() {
     local dnf_packages=(
         trash-cli
@@ -567,7 +517,6 @@ install_rhel_packages() {
     fi
 }
 
-# One place that knows which package manager this host has.
 pkg_install() {
     if command -v apt-get >/dev/null 2>&1; then
         apt_install_available "$@"
@@ -581,8 +530,6 @@ pkg_install() {
     fi
 }
 
-# Neovim is the /opt release build driven by update_nvim, not the apt package:
-# the package would install a second nvim in /usr/bin that this one shadows.
 install_neovim() {
     local updater=""
     local candidate
@@ -611,7 +558,6 @@ install_neovim() {
     fi
 }
 
-# Install OMZ
 install_omz() {
     if [ ! -d "$OMZ_PATH" ]; then
         log_info "Installing OMZ..."
@@ -625,7 +571,6 @@ install_omz() {
         log_info "OMZ present; skipping the upgrade (pass --update)"
     fi
 
-    # Install plugins
     local plugins_path="$OMZ_PATH/custom/plugins/"
     local themes_path="$OMZ_PATH/custom/themes/"
 
@@ -635,7 +580,6 @@ install_omz() {
     clone_or_pull "https://github.com/romkatv/powerlevel10k.git" "$themes_path/powerlevel10k"
 }
 
-# Install tmux plugins manager
 install_tpm() {
     if [ ! -d "$TPM_PATH" ]; then
         log_info "Installing TPM..."
@@ -650,7 +594,6 @@ install_tpm() {
     fi
 }
 
-# Install fzf
 install_fzf() {
     if ! command -v fzf &>/dev/null; then
         log_info "Installing fzf from source..."
@@ -683,7 +626,6 @@ install_fzf() {
     fi
 }
 
-# Install kitty
 install_kitty() {
     if [ "$(uname -s)" = "Darwin" ]; then
         if [ -d /Applications/kitty.app ] || [ -d "$HOME/Applications/kitty.app" ]; then
@@ -724,10 +666,7 @@ install_kitty() {
     fi
 }
 
-# Install herdr
 install_herdr() {
-    # A non-login shell does not have ~/.local/bin on PATH, where the installer puts
-    # it, so the presence of the binary is the reliable test, not command -v alone.
     local herdr_bin
     herdr_bin=$(command -v herdr 2>/dev/null || true)
     if [ -z "$herdr_bin" ] && [ -x "$HOME/.local/bin/herdr" ]; then
@@ -750,8 +689,6 @@ install_herdr() {
     fi
 }
 
-# Regenerate the zsh completion for herdr. It is generated from the binary, so
-# it goes stale on every update; cmp keeps the repo clean when it has not moved.
 install_herdr_completion() {
     local herdr_bin
     herdr_bin=$(command -v herdr 2>/dev/null || true)
@@ -765,8 +702,6 @@ install_herdr_completion() {
     local tmp
     tmp=$(mktemp)
 
-    # A failed run writes nothing, and an empty file would replace the tracked
-    # completion with nothing, so the output is checked before it is trusted.
     if ! "$herdr_bin" completion zsh >"$tmp" 2>/dev/null || [ ! -s "$tmp" ]; then
         log_warn "could not generate the herdr completion; the tracked file was left alone"
         rm -f "$tmp"
@@ -782,7 +717,6 @@ install_herdr_completion() {
     fi
 }
 
-# Install NERD Fonts
 install_fonts() {
     local fonts=(
         UbuntuMono/Regular/UbuntuMonoNerdFont-Regular.ttf
@@ -812,9 +746,6 @@ install_fonts() {
     done
 }
 
-# Stowing is the one step nothing else can do without: stow comes from the core
-# component, but a run that skips core should say so once instead of failing every
-# package with an empty error, and it should try to fetch stow itself.
 stow_available() {
     if command -v stow >/dev/null 2>&1; then
         return 0
@@ -826,9 +757,6 @@ stow_available() {
     command -v stow >/dev/null 2>&1
 }
 
-# Units the repo ships, and the subset that makes a session usable right away.
-# Stowing only links the files: without enabling, a fresh box has quickshell and the
-# locker on disk and neither running.
 USER_UNITS="ai-launcher aiusage antigravity-cli-daemon aw-qt blueman-applet cliphist cosyvoice-server herdr-tab-title hermes-dashboard hermes-gateway-reviewer hermes-gateway hermes-voice honcho llm-facade omnivoice-server openconcho-web parakeet-stt quickshell services-page solaar sunshine tts-read tts-router"
 SESSION_UNITS="aw-qt blueman-applet cliphist herdr-tab-title quickshell solaar"
 
@@ -848,8 +776,6 @@ install_user_units() {
             absent=$((absent + 1))
             continue
         fi
-        # A masked unit (symlinked to /dev/null) is a deliberate choice on this host,
-        # so it is left alone instead of reported as a failure.
         if systemctl --user is-enabled "$unit.service" 2>/dev/null | grep -q masked; then
             log_debug "masked on this host: $unit"
             continue
@@ -859,9 +785,6 @@ install_user_units() {
     done
     [ "$absent" -eq 0 ] || log_info "enabled the units present on this host ($absent not in the repo)"
 
-    # Starting is for the current session only; enable already covers the next login.
-    # A unit that wedges (Type=forking with nothing to fork, a service waiting on a
-    # device) must not hold the installer hostage, so each start is bounded.
     if has_graphical_session; then
         for unit in $SESSION_UNITS; do
             [ -e "$HOME/.config/systemd/user/$unit.service" ] || continue
@@ -872,10 +795,6 @@ install_user_units() {
     log_info "user units enabled"
 }
 
-# Hardware quirks shipped as payloads: the libinput quirks file (the G502 wheel
-# coalescing) and the liquidctl driver patches (Commander fan control). Both need
-# root and both are safe to repeat, which is why they are a component rather than
-# something every host runs.
 install_hardware() {
     local quirks="$DOTFILES_PATH/linux/libinput/local-overrides.quirks"
     if [ -f "$quirks" ] && [ -d /etc/libinput ]; then
@@ -921,11 +840,6 @@ install_dotfiles() {
         return 0
     fi
 
-    # Packages live in common/ plus one directory per OS, so the OS decides what
-    # gets stowed: no skip list to keep in sync when a package is added.
-    # Plain stow keeps the repo untouched. ADOPT=1 restores the old behaviour of
-    # letting stow move the existing files into the repo - a merge the caller has to
-    # ask for deliberately, because it silently rewrites the tracked content.
     local group pkg name detail stow_log
     local conflicts=()
     stow_log=$(mktemp)
@@ -936,14 +850,11 @@ install_dotfiles() {
             name=$(basename "$pkg")
             case "$name" in
                 ai|liquidctl|libinput)
-                    # payloads: /etc files and the AI stack, installed separately
                     continue ;;
             esac
             log_info "stow $group/$name"
             case "$name" in
                 bin)
-                    # ~/.local/bin is shared with third-party installers. Folding it into the
-                    # repo turns every shim they drop there into a write into the worktree.
                     stow -d "$group" -t "$HOME" --no-folding -R "$name" 2>"$stow_log" ;;
                 *)
                     if [ "${ADOPT:-0}" = "1" ]; then
@@ -972,8 +883,6 @@ install_dotfiles() {
     fi
 
     if [ -z "${DISABLE_TMUX+x}" ] && [ -d "$TPM_PATH" ]; then
-        # TPM drives a running server, so it cannot do anything from a bare login
-        # shell (or inside herdr, where no tmux server exists at all).
         if tmux list-sessions >/dev/null 2>&1; then
             log_info "Updating tmux plugins"
             "$TPM_PATH"/tpm && \
@@ -1007,7 +916,7 @@ Options:
   --components a,b    Replace the selection
   --without a,b       Drop components from the selection
   --update            Also upgrade the tools, not just fill the gaps
-  --dotfiles          Only pull and stow the dotfiles
+  --dotfiles          Only pull, stow and enable the units
   --write-config      Write the current selection to $CONFIG_FILE
   --apps / --ai / --all   Add those components
   -h, --help          This help
@@ -1052,7 +961,6 @@ main() {
         esac
     done
 
-    # Precedence: explicit flags, then the per-host config file, then detection.
     if [ -z "$components_arg" ] && [ -z "$add_arg" ] && [ "$dotfiles_only" = "0" ]; then
         load_config || true
     fi
@@ -1095,7 +1003,6 @@ main() {
             has_component core && install_brew_packages
             has_component desktop && log_warn "the desktop component is Linux-only; skipping it"
         elif [ -r /etc/os-release ]; then
-            # shellcheck disable=SC1091
             source /etc/os-release
             case "${ID:-}" in
                 ubuntu|debian|pop|linuxmint)
