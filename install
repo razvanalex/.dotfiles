@@ -326,6 +326,11 @@ install_ubuntu_desktop_packages() {
 
 # Install GUI applications via Flatpak and Snap.
 install_apps() {
+    if [ "$(uname -s)" = "Darwin" ]; then
+        install_brew_casks
+        return 0
+    fi
+
     log_info "=========================================="
     log_info "  Installing GUI Apps (Snaps & Flatpaks)  "
     log_info "=========================================="
@@ -413,6 +418,82 @@ install_ai() {
     fi
 }
 
+
+# Homebrew is assumed on macOS: it is the first thing anyone installs by hand, and
+# bootstrapping it means a curl-into-sudo prompt in the middle of this script.
+install_brew_packages() {
+    if ! command -v brew >/dev/null 2>&1; then
+        log_warn "homebrew is missing; install it from https://brew.sh and re-run"
+        FAILED_STEPS+=("homebrew missing on macOS")
+        return 0
+    fi
+
+    if ! xcode-select -p >/dev/null 2>&1; then
+        log_warn "Xcode command line tools missing: run xcode-select --install (gcc/make come from there)"
+    fi
+
+    # gcc/g++/make are not installed here: they come from the Xcode toolchain.
+    local formulae=(
+        trash-cli
+        ripgrep
+        fd
+        git
+        git-lfs
+        gh
+        htop
+        btop
+        fastfetch
+        stow
+        tmux
+        zsh
+        wget
+        uv
+    )
+
+    local installed
+    installed=" $(brew list --formula 2>/dev/null | tr "\n" " ") "
+
+    local pkg
+    for pkg in "${formulae[@]}"; do
+        case "$installed" in
+            *" $pkg "*)
+                if [ "${UPDATE:-0}" = "1" ]; then
+                    brew upgrade "$pkg" >/dev/null 2>&1 || true
+                fi
+                ;;
+            *)
+                log_info "brew install $pkg"
+                brew install "$pkg"
+                log_if_failed "brew install $pkg failed"
+                ;;
+        esac
+    done
+}
+
+# The desktop half of the flatpak list, as casks. Linux-only apps (flatseal,
+# dconf-editor, network displays) have no counterpart and are left out.
+install_brew_casks() {
+    if ! command -v brew >/dev/null 2>&1; then
+        log_warn "homebrew is missing; skipping casks"
+        return 0
+    fi
+
+    local casks=(chromium vlc gimp inkscape xournalpp drawio rawtherapee vivaldi obsidian audacity blender darktable)
+    local installed
+    installed=" $(brew list --cask 2>/dev/null | tr "\n" " ") "
+
+    local cask
+    for cask in "${casks[@]}"; do
+        case "$installed" in
+            *" $cask "*) log_info "cask present: $cask" ;;
+            *)
+                log_info "brew install --cask $cask"
+                brew install --cask "$cask"
+                log_if_failed "brew install --cask $cask failed"
+                ;;
+        esac
+    done
+}
 
 # Install packages for RHEL systems.
 install_rhel_packages() {
@@ -839,23 +920,28 @@ main() {
     done
 
     if has_component core || has_component desktop; then
-        if [ -r /etc/os-release ]; then
+        if [ "$(uname -s)" = "Darwin" ]; then
+            has_component core && install_brew_packages
+            has_component desktop && log_warn "the desktop component is Linux-only; skipping it"
+        elif [ -r /etc/os-release ]; then
             # shellcheck disable=SC1091
             source /etc/os-release
+            case "${ID:-}" in
+                ubuntu|debian|pop|linuxmint)
+                    has_component core && install_ubuntu_core_packages
+                    has_component desktop && install_ubuntu_desktop_packages
+                    ;;
+                almalinux|rhel|fedora|centos)
+                    has_component core && install_rhel_packages
+                    has_component desktop && log_warn "the desktop component is Ubuntu-only; skipping it"
+                    ;;
+                *)
+                    log_warn "no package mapping for ID='${ID:-unknown}'; install system packages manually"
+                    ;;
+            esac
+        else
+            log_warn "no /etc/os-release to read; install system packages manually"
         fi
-        case "${ID:-}" in
-            ubuntu|debian|pop|linuxmint)
-                has_component core && install_ubuntu_core_packages
-                has_component desktop && install_ubuntu_desktop_packages
-                ;;
-            almalinux|rhel|fedora|centos)
-                has_component core && install_rhel_packages
-                has_component desktop && log_warn "the desktop component is Ubuntu-only; skipping it"
-                ;;
-            *)
-                log_warn "no package mapping for ID='${ID:-unknown}'; install system packages manually"
-                ;;
-        esac
     fi
 
     has_component shell && install_omz
