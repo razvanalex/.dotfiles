@@ -272,11 +272,11 @@ install_ai() {
     log_info "=========================================="
     log_info "  Provisioning AI Workstation Services    "
     log_info "=========================================="
-    if [ -f "$DOTFILES_PATH/ai/install.sh" ]; then
-        bash "$DOTFILES_PATH/ai/install.sh"
+    if [ -f "$DOTFILES_PATH/linux/ai/install.sh" ]; then
+        bash "$DOTFILES_PATH/linux/ai/install.sh"
         log_if_failed "AI services provisioning failed"
     else
-        log_warn "AI installer not found at $DOTFILES_PATH/ai/install.sh"
+        log_warn "AI installer not found at $DOTFILES_PATH/linux/ai/install.sh"
     fi
 }
 
@@ -423,9 +423,9 @@ install_herdr() {
 # it goes stale on every update; cmp keeps the repo clean when it has not moved.
 install_herdr_completion() {
     command -v herdr &>/dev/null || return
-    [ -d "$DOTFILES_PATH/zsh/.config/zsh/completions" ] || return
+    [ -d "$DOTFILES_PATH/common/zsh/.config/zsh/completions" ] || return
 
-    local completion="$DOTFILES_PATH/zsh/.config/zsh/completions/_herdr"
+    local completion="$DOTFILES_PATH/common/zsh/.config/zsh/completions/_herdr"
     local tmp
     tmp=$(mktemp)
 
