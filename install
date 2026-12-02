@@ -615,8 +615,8 @@ install_fzf() {
         log_if_failed "fzf failed"
 
         hash -r
-        fzf_bin=$(command -v fzf || echo "$HOME/.local/bin/fzf")
-        [ -x "$fzf_bin" ] && { eval "$("$fzf_bin" --zsh)" && eval "$("$fzf_bin" --bash)"; } || log_warn "fzf installed but its shell integration did not run"
+        fzf_bin=$(command -v fzf || echo "$FZF_PATH/bin/fzf")
+        [ -x "$fzf_bin" ] && log_info "fzf at $fzf_bin" || log_warn "fzf installed but no binary found"
 
     elif [ -d "$FZF_PATH" ] && [ "${UPDATE:-0}" = "1" ]; then
         log_info "Updating fzf from sources..."
@@ -627,8 +627,8 @@ install_fzf() {
         log_if_failed "fzf update failed"
 
         hash -r
-        fzf_bin=$(command -v fzf || echo "$HOME/.local/bin/fzf")
-        [ -x "$fzf_bin" ] && { eval "$("$fzf_bin" --zsh)" && eval "$("$fzf_bin" --bash)"; } || log_warn "fzf updated but its shell integration did not run"
+        fzf_bin=$(command -v fzf || echo "$FZF_PATH/bin/fzf")
+        [ -x "$fzf_bin" ] && log_info "fzf at $fzf_bin" || log_warn "fzf updated but no binary found"
 
     elif [ -d "$FZF_PATH" ]; then
         log_info "fzf sources present; skipping the update (pass --update)"
