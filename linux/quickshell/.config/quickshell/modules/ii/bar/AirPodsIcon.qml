@@ -10,6 +10,7 @@ Item {
   property color color: Appearance?.colors.colOnSecondaryContainer ?? "#ffffff"
   // One of "buds", "pro", "max" or "case"; anything else draws the plain buds.
   property string variant: "buds"
+  property bool lidOpen: false
   // The raw outlines are front-view; Apple's own battery UIs show the back
   // view (stems inward). Mirrored by default to match.
   property bool mirrored: true
@@ -24,7 +25,7 @@ Item {
   // Apple's artboards sit the outline low, so the glyph is fitted to its ink box instead: x, y, width, height in artboard units.
   readonly property var ink: isPro ? [0.25, 26.25, 37.5, 25.75]
     : isMax ? [0, 12, 34, 38]
-    : isCase ? [2, 4, 32, 28]
+    : isCase ? (lidOpen ? [2, -2.7, 32, 30.7] : [2, 4, 32, 28])
     : [10.5, 26.5, 35, 25.5]
 
   readonly property real fit: iconSize / Math.max(ink[2], ink[3])
@@ -55,11 +56,13 @@ Item {
       strokeWidth: -1
       // SVG fills non-zero, and the ear-tip holes are wound against their outline.
       fillRule: ShapePath.WindingFill
-      PathSvg { path: root.isPro ? root.proPath : root.isMax ? root.maxPath : root.isCase ? root.casePath : root.budsPath }
+      PathSvg { path: root.isPro ? root.proPath : root.isMax ? root.maxPath : root.isCase ? (root.lidOpen ? root.caseOpenPath : root.casePath) : root.budsPath }
     }
   }
 
   // Outlines from the chapter nav on apple.com/airpods, one compound path each.
+  // Lid 4 units up, 20° about the hinge: subtler reads as closed at 26 px.
+  readonly property string caseOpenPath: "M 5.41 2.02 C 6.54 -1.10 9.98 -2.70 13.10 -1.57 L 24.37 2.53 C 27.49 3.67 29.09 7.11 27.96 10.22 L 27.62 11.16 C 27.43 11.68 26.86 11.95 26.34 11.76 L 5.66 4.24 C 5.14 4.05 4.88 3.48 5.07 2.96 Z M4 15 C4 14.4477 4.4477 14 5 14 L27 14 C27.5523 14 28 14.4477 28 15 L28 24 C28 26.2091 26.2091 28 24 28 L8 28 C5.7909 28 4 26.2091 4 24 Z"
   // casePath: hand-drawn in the same style (32x28 artboard): lid, seam gap, body.
   readonly property string casePath: "
     M4 10

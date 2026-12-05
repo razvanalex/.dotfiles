@@ -185,18 +185,21 @@ PanelWindow {
                             label: "Left",
                             level: AirPods.batteryLeft,
                             ear: AirPods.earLeft,
+                            charging: AirPods.batteryLeftCharging,
                             glyph: "left"
                         },
                         {
                             label: "Right",
                             level: AirPods.batteryRight,
                             ear: AirPods.earRight,
+                            charging: AirPods.batteryRightCharging,
                             glyph: "right"
                         },
                         {
                             label: "Case",
                             level: AirPods.batteryCase,
                             ear: "",
+                            charging: AirPods.batteryCaseCharging,
                             glyph: "case"
                         }
                     ]
@@ -232,6 +235,7 @@ PanelWindow {
                                     visible: glyphBox.isCase
                                     iconSize: 26
                                     variant: "case"
+                                    lidOpen: AirPods.lidState === "open"
                                     color: Appearance.colors.colOnLayer2
                                 }
                                 Item {
@@ -250,16 +254,18 @@ PanelWindow {
                                         x: batteryCell.modelData.glyph === "left" ? 0 : -16
                                     }
                                 }
-                                // ear-state dot (buds only)
                                 Rectangle {
-                                    visible: !glyphBox.isCase && batteryCell.modelData.ear !== ""
+                                    readonly property string earState: batteryCell.modelData.ear
+                                    visible: !glyphBox.isCase && earState !== ""
                                     anchors.right: parent.right
                                     anchors.bottom: parent.bottom
                                     width: 8
                                     height: 8
                                     radius: 4
-                                    color: batteryCell.modelData.ear === "in" ? Appearance.colors.colPrimary : "transparent"
-                                    border.width: batteryCell.modelData.ear === "in" ? 0 : 1
+                                    color: earState === "in" ? Appearance.colors.colPrimary
+                                        : earState === "case" ? Appearance.colors.colOutline
+                                        : "transparent"
+                                    border.width: earState === "out" ? 1 : 0
                                     border.color: Appearance.colors.colOutline
                                 }
                             }
@@ -270,13 +276,17 @@ PanelWindow {
                                 font.pixelSize: Appearance.font.pixelSize.large
                                 color: batteryCell.modelData.level <= 20 ? Appearance.m3colors.m3error : Appearance.colors.colOnLayer2
                             }
-                            StyledText {
-                                Layout.alignment: Qt.AlignHCenter
-                                visible: glyphBox.isCase && AirPods.lidState !== ""
-                                text: AirPods.lidState === "open" ? Translation.tr("lid open") : Translation.tr("lid closed")
-                                font.pixelSize: Appearance.font.pixelSize.smaller
-                                color: Appearance.colors.colOnLayer1
-                            }
+                        }
+
+                        MaterialSymbol {
+                            visible: batteryCell.modelData.charging === true
+                            anchors.top: parent.top
+                            anchors.right: parent.right
+                            anchors.margins: 7
+                            text: "bolt"
+                            fill: 1
+                            iconSize: 13
+                            color: Appearance.colors.colPrimary
                         }
                     }
                 }

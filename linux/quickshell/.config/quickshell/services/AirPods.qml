@@ -29,6 +29,10 @@ Singleton {
     property int batteryLeft: -1
     property int batteryRight: -1
     property int batteryCase: -1
+    // status 1 = charging; 5 = InUse (a bud in an ear, not a charge)
+    property bool batteryLeftCharging: false
+    property bool batteryRightCharging: false
+    property bool batteryCaseCharging: false
     readonly property int batteryMin: {
         const vals = [batteryLeft, batteryRight].filter(v => v >= 0);
         return vals.length ? Math.min(...vals) : -1;
@@ -231,9 +235,11 @@ Singleton {
                 switch (b.component) {
                 case 4:
                     batteryLeft = b.level;
+                    batteryLeftCharging = b.status === 1;
                     break;
                 case 2:
                     batteryRight = b.level;
+                    batteryRightCharging = b.status === 1;
                     break;
                 case 8:
                     // status 4 = Disconnected: the case is not reporting at all
@@ -241,6 +247,7 @@ Singleton {
                     // not "empty" — writing a 0 here paints an empty case red.
                     if (b.status === 4)
                         break;
+                    batteryCaseCharging = b.status === 1;
                     // 0 while both pods are worn is "unknown", not empty
                     if (b.level > 0) {
                         batteryCase = b.level;
