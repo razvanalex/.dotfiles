@@ -6,6 +6,7 @@ After=hyprland.target
 
 [Service]
 Type=simple
+KillMode=process
 Environment="QS_ICON_THEME=MoreWaita"
 Environment="XDG_DATA_DIRS=%h/.local/share:/usr/local/share:/usr/share:/var/lib/snapd/desktop:/var/lib/flatpak/exports/share:%h/.local/share/flatpak/exports/share"
 ExecStart=/usr/bin/env quickshell
