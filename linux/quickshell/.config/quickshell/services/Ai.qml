@@ -554,7 +554,7 @@ Singleton {
         running: true
         command: [
             Quickshell.env("HOME") + "/Workspace/ai/agent/voice-call/.venv/bin/python",
-            `${Directories.scriptPath}/ai/quickshell_hermes_service.py`.replace(/file:\/\//, ""),
+            `${Directories.scriptPath}/ai/quickshell_hermes_service.py`.replace(/^file:(?:\/\/)?/, ""),
             "providers"
         ]
         stdout: StdioCollector {
@@ -752,7 +752,7 @@ Singleton {
         hermesProfileProc.action = "list";
         hermesProfileProc.command = [
             Quickshell.env("HOME") + "/Workspace/ai/agent/voice-call/.venv/bin/python",
-            `${Directories.scriptPath}/ai/quickshell_hermes_service.py`.replace(/file:\/\//, ""),
+            `${Directories.scriptPath}/ai/quickshell_hermes_service.py`.replace(/^file:(?:\/\/)?/, ""),
             "profile",
             "list"
         ];

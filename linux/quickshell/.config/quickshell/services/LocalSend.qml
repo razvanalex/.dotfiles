@@ -692,7 +692,7 @@ print(json.dumps({'alias': ip, 'deviceType': 'desktop', 'deviceModel': 'Manual I
     function openSaveDirectory() {
         const dir = (Config.options.localsend && Config.options.localsend.savePath)
             ? Config.options.localsend.savePath
-            : Directories.downloads.replace("file://", "");
+            : Directories.downloads.replace(/^file:(?:\/\/)?/, "");
         Quickshell.execDetached(["xdg-open", dir]);
     }
 
