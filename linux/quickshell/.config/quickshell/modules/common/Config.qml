@@ -381,7 +381,7 @@ Singleton {
                 property string deviceModel: "Linux"
                 property string pin: ""
                 property bool requirePin: false
-                property string savePath: Directories.downloads.replace("file://","")
+                property string savePath: Directories.downloads.replace(/^file:(?:\/\/)?/,"")
                 property bool autoAccept: false
                 property bool verifyChecksums: true
                 property int port: 53317
@@ -577,7 +577,7 @@ Singleton {
             }
 
             property JsonObject screenRecord: JsonObject {
-                property string savePath: Directories.videos.replace("file://","") // strip "file://"
+                property string savePath: Directories.videos.replace(/^file:(?:\/\/)?/,"") // strip file: URI
             }
 
             property JsonObject screenSnip: JsonObject {
