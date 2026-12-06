@@ -3,8 +3,8 @@ export PATH="${HOME}/.opencode/bin:$PATH"
 export PATH="${HOME}/.local/bin:$PATH"
 
 # Duplicated in linux/env for GUI apps and units; keep the two in sync.
-if [ -d "/mnt/data/models/huggingface/" ]; then
-    export HF_HOME="/mnt/data/models/huggingface/"
+if [ -d "/mnt/data/razvanalex-local/huggingface/" ]; then
+    export HF_HOME="/mnt/data/razvanalex-local/huggingface/"
 fi
 
 # Editor
