@@ -2,7 +2,7 @@
 export PATH="${HOME}/.opencode/bin:$PATH"
 export PATH="${HOME}/.local/bin:$PATH"
 
-# Save huggingface data on a separate spare drive
+# Duplicated in linux/env for GUI apps and units; keep the two in sync.
 if [ -d "/mnt/data/razvanalex-local/huggingface/" ]; then
     export HF_HOME="/mnt/data/razvanalex-local/huggingface/"
 fi
