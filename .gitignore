@@ -18,3 +18,12 @@ __pycache__/
 *.old
 *.orig
 *.rej
+
+# Herdr runtime state
+common/herdr/.config/herdr/.plugins.lock
+common/herdr/.config/herdr/herdr.sock
+common/herdr/.config/herdr/herdr.sock.agent
+common/herdr/.config/herdr/herdr-client.sock
+common/herdr/.config/herdr/session.json
+common/herdr/.config/herdr/session-snapshots/
+common/herdr/.config/herdr/release-notes.json
