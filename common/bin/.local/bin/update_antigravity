@@ -1,0 +1,106 @@
+#!/bin/bash
+
+INSTALL_DIR=/opt/antigravity
+BIN_LINK=/usr/bin/antigravity
+UPDATER_DEST=/usr/local/bin/update_antigravity
+MARKER="$INSTALL_DIR/.updater-version"
+DOWNLOAD_PAGE="https://antigravity.google/download"
+
+case "$(uname -m)" in
+    x86_64|amd64)  AGY_PLATFORM="linux-x64" ;;
+    aarch64|arm64) AGY_PLATFORM="linux-arm" ;;
+    *) echo "unsupported architecture: $(uname -m)" >&2; exit 1 ;;
+esac
+
+if [ "$(uname -s)" != "Linux" ]; then
+    echo "this updater ships the Linux release tarball; on macOS use the download from $DOWNLOAD_PAGE" >&2
+    exit 1
+fi
+
+latest_url() {
+    curl -fsSL "$DOWNLOAD_PAGE" |
+        grep -oE "https://storage\.googleapis\.com/antigravity-public/antigravity-hub/[0-9][^/\"]*/${AGY_PLATFORM}/Antigravity\.tar\.gz" |
+        head -n 1
+}
+
+installed_version() {
+    if [ -r "$MARKER" ]; then
+        cat "$MARKER"
+    else
+        grep -ho 'Starting app (v[0-9][0-9.]*)' "$HOME/.config/Antigravity/logs/main.log" 2>/dev/null |
+            tail -n 1 | tr -cd '0-9.'
+    fi
+}
+
+apply_update() {
+    local url="$1" version="$2" prev="$3" stage src
+
+    pkill -f "^$INSTALL_DIR/" 2>/dev/null
+    for _ in 1 2 3 4 5; do
+        pgrep -f "^$INSTALL_DIR/" >/dev/null || break
+        sleep 1
+    done
+    if pgrep -f "^$INSTALL_DIR/" >/dev/null; then
+        echo "antigravity is still running; quit it and retry" >&2
+        exit 1
+    fi
+
+    stage="$(mktemp -d)"
+    trap 'rm -rf "$stage"' EXIT
+
+    curl -fL "$url" -o "$stage/antigravity.tar.gz"
+    tar -xzf "$stage/antigravity.tar.gz" -C "$stage"
+    src="$(dirname "$(find "$stage" -maxdepth 2 -name antigravity -type f -print -quit)")"
+    if [ ! -x "$src/antigravity" ] || [ ! -e "$src/chrome-sandbox" ]; then
+        echo "unexpected tarball layout, refusing to swap" >&2
+        exit 1
+    fi
+
+    mkdir -p "$INSTALL_DIR"
+    rsync -a --delete --chown=root:root --exclude='antigravity_logo.*' "$src/" "$INSTALL_DIR/"
+    chown root:root "$INSTALL_DIR/chrome-sandbox"
+    chmod 4755 "$INSTALL_DIR/chrome-sandbox"
+    ln -sfn "$INSTALL_DIR/antigravity" "$BIN_LINK"
+    printf '%s\n' "$version" > "$MARKER"
+
+    echo "updated antigravity: ${prev:-unknown} -> $version (relaunch the app to load it)"
+}
+
+if [ "${1:-}" = "--apply" ]; then
+    install -d "$(dirname "$UPDATER_DEST")"
+    [ -L "$UPDATER_DEST" ] || [ -e "$UPDATER_DEST" ] || ln -s "$(realpath "$0")" "$UPDATER_DEST"
+    apply_update "${AGY_URL:?missing AGY_URL}" "${AGY_VERSION:?missing AGY_VERSION}" "${AGY_PREV:-}"
+    exit 0
+fi
+
+case "${1:-}" in
+    ""|--check) ;;
+    *) echo "usage: $(basename "$0") [--check]" >&2; exit 2 ;;
+esac
+
+URL="$(latest_url)"
+if [ -z "$URL" ]; then
+    echo "could not resolve the latest build from $DOWNLOAD_PAGE" >&2
+    exit 1
+fi
+LATEST="${URL#*antigravity-hub/}"
+LATEST="${LATEST%%-*}"
+CURRENT="$(installed_version)"
+
+if [ "$CURRENT" = "$LATEST" ]; then
+    echo "antigravity is up to date: $CURRENT"
+    exit 0
+fi
+
+if [ "${1:-}" = "--check" ]; then
+    echo "antigravity: installed ${CURRENT:-unknown}, latest $LATEST"
+    exit 0
+fi
+
+echo "antigravity: ${CURRENT:-unknown} -> $LATEST"
+if [ "${EUID:-$(id -u)}" -ne 0 ]; then
+    command -v sudo >/dev/null 2>&1 || { echo "run as root (no sudo available)" >&2; exit 1; }
+    exec sudo AGY_URL="$URL" AGY_VERSION="$LATEST" AGY_PREV="$CURRENT" "$(realpath "$0")" --apply
+fi
+
+apply_update "$URL" "$LATEST" "$CURRENT"
