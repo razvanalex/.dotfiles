@@ -5,6 +5,10 @@ onboarding = false
 name = "terminal"
 auto_switch = false
 
+[theme.custom]
+overlay0 = "reset"
+overlay1 = "reset"
+
 [terminal]
 default_shell = "/bin/zsh"
 new_cwd = "follow"
