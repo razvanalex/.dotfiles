@@ -2,14 +2,8 @@
 onboarding = false
 
 [theme]
-# Catppuccin theme
-name = "catppuccin"
-
-[theme.custom]
-accent = "#fab387"
-sidebar_bg = "#181825"
-active_row_bg = "#1e1e2e"
-selection_bg = "#313244"
+name = "terminal"
+auto_switch = false
 
 [terminal]
 default_shell = "/bin/zsh"
