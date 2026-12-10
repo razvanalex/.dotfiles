@@ -45,8 +45,12 @@ apply_kitty() {
     sed -i "s/${colorlist[$i]} #/${colorvalues[$i]#\#}/g" "$STATE_DIR"/user/generated/terminal/kitty-theme.conf
   done
 
-  # Note: Do not send SIGUSR1 to Kitty as it resets in-memory font size adjustments.
-  # Live color updates for open terminals are handled by apply_anyterm escape sequences.
+  if command -v kitty &>/dev/null; then
+    for sock in /tmp/kitty*; do
+      [ -S "$sock" ] || continue
+      kitty @ --to "unix:$sock" set-colors --all --configured "$STATE_DIR/user/generated/terminal/kitty-theme.conf" 2>/dev/null || true
+    done
+  fi
   return
 }
 
@@ -76,7 +80,6 @@ apply_anyterm() {
 }
 
 apply_term() {
-  apply_anyterm &
   apply_kitty &
 }
 
