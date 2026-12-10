@@ -64,6 +64,34 @@ WindowDialog {
             }
         }
 
+        ConfigSwitch {
+            anchors {
+                left: parent.left
+                right: parent.right
+            }
+            iconSize: Appearance.font.pixelSize.larger
+            buttonIcon: "wb_twilight"
+            text: Translation.tr("Follow the sun")
+            checked: Config.options.light.solar.enable
+            onCheckedChanged: {
+                Config.options.light.solar.enable = checked;
+            }
+        }
+
+        StyledText {
+            anchors {
+                left: parent.left
+                right: parent.right
+            }
+            leftPadding: 12
+            rightPadding: 12
+            font.pixelSize: Appearance.font.pixelSize.smaller
+            color: Appearance.colors.colOnLayer2
+            opacity: 0.7
+            wrapMode: Text.Wrap
+            text: Translation.tr("Night window: %1 → %2 (%3)").arg(Hyprsunset.from).arg(Hyprsunset.to).arg(Hyprsunset.useSolar ? Translation.tr("sun") : Translation.tr("fixed times"))
+        }
+
         WindowDialogSlider {
             anchors {
                 left: parent.left

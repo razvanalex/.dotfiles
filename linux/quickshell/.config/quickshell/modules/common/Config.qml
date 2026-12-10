@@ -107,6 +107,12 @@ Singleton {
             property JsonObject appearance: JsonObject {
                 property bool extraBackgroundTint: true
                 property int fakeScreenRounding: 2 // 0: None | 1: Always | 2: When not fullscreen
+                property JsonObject autoTheme: JsonObject {
+                    property bool enable: false // Follow the schedule below instead of a fixed choice
+                    property bool followNightLight: true // Share the night light window (sun-based when light.solar.enable)
+                    property string from: "20:00" // Only used when followNightLight is false. Format: "HH:mm"
+                    property string to: "07:00"
+                }
                 property JsonObject fonts: JsonObject {
                     property string main: "Google Sans Flex"
                     property string numbers: "Google Sans Flex"
@@ -394,6 +400,13 @@ Singleton {
                     property string from: "19:00" // Format: "HH:mm", 24-hour time
                     property string to: "06:30"   // Format: "HH:mm", 24-hour time
                     property int colorTemperature: 5000
+                }
+                property JsonObject solar: JsonObject {
+                    property bool enable: true // Derive the night window from the sun instead of the fixed times above
+                    property real elevation: -6 // Degrees of solar elevation that count as "dark"; -6 = civil twilight
+                    property bool useGps: true // Get the position from geoclue
+                    property real latitude: 0 // Fallback when there is no GPS fix
+                    property real longitude: 0
                 }
                 property JsonObject antiFlashbang: JsonObject {
                     property bool enable: false

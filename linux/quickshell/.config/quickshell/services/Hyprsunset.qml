@@ -17,8 +17,15 @@ Singleton {
 
     readonly property real gammaLowerLimit: 25
 
-    property string from: Config.options?.light?.night?.from ?? "19:00" 
-    property string to: Config.options?.light?.night?.to ?? "06:30"
+    // The night window. Derived from the sun when Solar has a position, otherwise
+    // the fixed times from the config (unreachable GPS, polar regions, solar off).
+    readonly property bool useSolar: (Config.options?.light?.solar?.enable ?? false) && Solar.valid
+    readonly property bool solarAlwaysDark: useSolar && Solar.alwaysDark
+    readonly property bool solarNeverDark: useSolar && Solar.neverDark
+    readonly property bool solarWindow: useSolar && !Solar.alwaysDark && !Solar.neverDark
+    readonly property string from: solarWindow ? Solar.darkFromText : (Config.options?.light?.night?.from ?? "19:00")
+    readonly property string to: solarWindow ? Solar.darkToText : (Config.options?.light?.night?.to ?? "06:30")
+    readonly property string windowSource: solarWindow ? "sun" : (useSolar ? "sun" : "fixed")
     property bool automatic: Config.options?.light?.night?.automatic && (Config?.ready ?? true)
     property int colorTemperature: Config.options?.light?.night?.colorTemperature ?? 5000
     property int defaultColorTemperature: 6000
@@ -31,6 +38,14 @@ Singleton {
     property int fromMinute: Number(from.split(":")[1])
     property int toHour: Number(to.split(":")[0])
     property int toMinute: Number(to.split(":")[1])
+
+    readonly property int windowStart: fromHour * 60 + fromMinute
+    readonly property int windowEnd: toHour * 60 + toMinute
+
+    onFromChanged: reEvaluate()
+    onToChanged: reEvaluate()
+    onSolarAlwaysDarkChanged: reEvaluate()
+    onSolarNeverDarkChanged: reEvaluate()
 
     property int clockHour: DateTime.clock.hours
     property int clockMinute: DateTime.clock.minutes
@@ -64,7 +79,9 @@ Singleton {
         if (root.manualActive !== undefined && (inBetween(from, manualActive, t) || inBetween(to, manualActive, t))) {
             root.manualActive = undefined;
         }
-        root.shouldBeOn = inBetween(t, from, to);
+        root.shouldBeOn = root.solarAlwaysDark ? true
+                : root.solarNeverDark ? false
+                : inBetween(t, from, to);
         if (firstEvaluation) {
             firstEvaluation = false;
             root.ensureState();

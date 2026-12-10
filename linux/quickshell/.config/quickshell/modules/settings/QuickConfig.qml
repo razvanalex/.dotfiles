@@ -125,6 +125,35 @@ ContentPage {
                         dark: true
                     }
                 }
+                ConfigSwitch {
+                    buttonIcon: "routine"
+                    text: Translation.tr("Automatic")
+                    checked: Config.options.appearance.autoTheme.enable
+                    onCheckedChanged: {
+                        Config.options.appearance.autoTheme.enable = checked;
+                    }
+                }
+                StyledText {
+                    visible: Config.options.appearance.autoTheme.enable
+                    Layout.fillWidth: true
+                    font.pixelSize: Appearance.font.pixelSize.smaller
+                    color: Appearance.colors.colOnLayer2
+                    wrapMode: Text.Wrap
+                    text: AutoTheme.automatic
+                        ? Translation.tr("Dark %1 · next %2").arg(AutoTheme.windowText).arg(AutoTheme.nextSwitchText)
+                        : Translation.tr("Waiting for a location…")
+                }
+                StyledText {
+                    visible: Config.options.appearance.autoTheme.enable
+                    Layout.fillWidth: true
+                    font.pixelSize: Appearance.font.pixelSize.smaller
+                    color: Appearance.colors.colOnLayer2
+                    opacity: 0.7
+                    wrapMode: Text.Wrap
+                    text: Solar.valid
+                        ? Translation.tr("Sun at %1° · %2, %3").arg(Solar.elevation).arg(Solar.latitude.toFixed(2)).arg(Solar.longitude.toFixed(2))
+                        : Translation.tr("No location yet: fix geoclue or set light.solar.latitude/longitude")
+                }
             }
         }
 

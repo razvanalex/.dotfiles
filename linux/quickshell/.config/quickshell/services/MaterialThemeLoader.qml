@@ -14,6 +14,7 @@ import Quickshell.Hyprland
 Singleton {
     id: root
     property string filePath: Directories.generatedMaterialThemePath
+    property bool colorsLoaded: false
 
     function reapplyTheme() {
         themeFileView.reload()
@@ -37,6 +38,7 @@ Singleton {
             } else {
                 Appearance.m3colors.darkmode = ColorUtils.isDark(Appearance.m3colors.m3background);
             }
+            root.colorsLoaded = true;
         } catch (e) {
             console.warn("Failed to parse material colors:", e);
         }
