@@ -84,6 +84,9 @@ hl.window_rule({
     no_shortcuts_inhibit = true,
 })
 
+-- Activate Suppression
+hl.window_rule({ name = "gimp-suppress-activate", match = { class = "^(org.gimp.GIMP)$" }, suppress_event = "activatefocus" })
+
 -- Floating Windows
 hl.window_rule({ name = "float-polkit", match = { class = "^(org.kde.polkit-kde-authentication-agent-1)$" }, float = true })
 hl.window_rule({ name = "float-zoom-onedrive", match = { class = "([Zz]oom|onedriver|onedriver-launcher)" }, float = true })
