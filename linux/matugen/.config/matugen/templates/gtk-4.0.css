@@ -65,3 +65,26 @@
   @define-color destructive_bg_color {{colors.error.dark.hex}};
   @define-color destructive_fg_color {{colors.on_error.dark.hex}};
 }
+
+/* selection */
+@define-color theme_selected_bg_color {{colors.primary.light.hex}};
+@define-color theme_selected_fg_color {{colors.on_primary.light.hex}};
+
+.view:selected,
+treeview.view:selected,
+row:selected,
+textview > text:selected,
+selection {
+    background-color: @theme_selected_bg_color;
+    color: @theme_selected_fg_color;
+}
+
+listview > row:selected {
+    background-color: @theme_selected_bg_color;
+    color: @theme_selected_fg_color;
+}
+
+@media (prefers-color-scheme: dark) {
+  @define-color theme_selected_bg_color {{colors.primary.dark.hex}};
+  @define-color theme_selected_fg_color {{colors.on_primary.dark.hex}};
+}
