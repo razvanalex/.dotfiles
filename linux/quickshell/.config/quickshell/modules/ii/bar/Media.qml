@@ -83,7 +83,7 @@ Item {
             horizontalAlignment: Text.AlignHCenter
             elide: Text.ElideRight // Truncates the text on the right
             color: Appearance.colors.colOnLayer1
-            text: `${cleanedTitle}${activePlayer?.trackArtist ? ' • ' + activePlayer.trackArtist : ''}`
+            text: "XQC BEGS CODEX TO TURN DOWN ITS NOTIFICATIONS AND THIS TITLE IS DELIBERATELY VERY LONG TO PROVE ELIDING"
 
             Component.onCompleted: console.warn("MEDIA-W: root", root.width, root.implicitWidth, "row", rowLayout.width, "text", width, implicitWidth, "parent", parent ? parent.width : -1)
             onWidthChanged: console.warn("MEDIA-W2: root", root.width, "row", rowLayout.width, "text", width, "implicit", implicitWidth, "x", mapToItem(null, 0, 0).x, "y", mapToItem(null, 0, 0).y)
