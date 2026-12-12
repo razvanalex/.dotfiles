@@ -73,6 +73,7 @@ Item {
         }
 
         StyledText {
+            id: titleText
             visible: Config.options.bar.verbose
             Layout.fillWidth: true
             Layout.minimumWidth: 0
@@ -83,6 +84,8 @@ Item {
             elide: Text.ElideRight // Truncates the text on the right
             color: Appearance.colors.colOnLayer1
             text: `${cleanedTitle}${activePlayer?.trackArtist ? ' • ' + activePlayer.trackArtist : ''}`
+
+            Component.onCompleted: console.warn("MEDIA-W: root", root.width, root.implicitWidth, "row", rowLayout.width, "text", width, implicitWidth, "parent", parent ? parent.width : -1)
         }
 
     }
