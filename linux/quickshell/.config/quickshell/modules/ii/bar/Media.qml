@@ -14,6 +14,10 @@ Item {
     property bool borderless: Config.options.bar.borderless
     readonly property MprisPlayer activePlayer: MprisController.activePlayer
     readonly property string cleanedTitle: StringUtils.cleanMusicTitle(activePlayer?.trackTitle) || Translation.tr("No media")
+    // Track metadata can carry hard newlines and whole paragraphs (video descriptions,
+    // podcast blurbs); a bar pill must stay one line or it grows past the bar and paints
+    // over its neighbours.
+    readonly property string displayText: `${cleanedTitle}${activePlayer?.trackArtist ? ' • ' + activePlayer.trackArtist : ''}`.replace(/\s+/g, ' ').trim()
 
     Layout.fillHeight: true
     implicitWidth: Math.min(rowLayout.implicitWidth + rowLayout.spacing * 2, 300)
@@ -80,9 +84,14 @@ Item {
             Layout.alignment: Qt.AlignVCenter // Ensures the text takes up available space
             Layout.rightMargin: rowLayout.spacing
             horizontalAlignment: Text.AlignHCenter
+            // Multi-line metadata (video descriptions, podcast blurbs) must not break the bar:
+            // collapse whitespace and hard newlines, then hard-clamp to a single elided line.
+            wrapMode: Text.NoWrap
+            maximumLineCount: 1
             elide: Text.ElideRight // Truncates the text on the right
+            clip: true
             color: Appearance.colors.colOnLayer1
-            text: `${cleanedTitle}${activePlayer?.trackArtist ? ' • ' + activePlayer.trackArtist : ''}`
+            text: root.displayText
         }
 
     }
