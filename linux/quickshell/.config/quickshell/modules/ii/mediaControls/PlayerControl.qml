@@ -26,6 +26,12 @@ Item { // Player instance
     property int visualizerSmoothing: 2 // Number of points to average for smoothing
     property real radius
 
+    readonly property string displayTitle: {
+        const t = StringUtils.cleanMusicTitle(root.player?.trackTitle ?? "").replace(/\s+/g, " ").trim();
+        return t.length > 0 ? t : "Untitled";
+    }
+    readonly property string displayArtist: (root.player?.trackArtist ?? "").replace(/\s+/g, " ").trim()
+
     property string displayedArtFilePath: root.downloaded ? Qt.resolvedUrl(artFilePath) : ""
 
     component TrackChangeButton: RippleButton {
@@ -190,7 +196,9 @@ Item { // Player instance
                     font.pixelSize: Appearance.font.pixelSize.large
                     color: blendedColors.colOnLayer0
                     elide: Text.ElideRight
-                    text: StringUtils.cleanMusicTitle(root.player?.trackTitle) || "Untitled"
+                    wrapMode: Text.NoWrap
+                    maximumLineCount: 1
+                    text: root.displayTitle
                     animateChange: true
                     animationDistanceX: 6
                     animationDistanceY: 0
@@ -201,7 +209,9 @@ Item { // Player instance
                     font.pixelSize: Appearance.font.pixelSize.smaller
                     color: blendedColors.colSubtext
                     elide: Text.ElideRight
-                    text: root.player?.trackArtist
+                    wrapMode: Text.NoWrap
+                    maximumLineCount: 1
+                    text: root.displayArtist
                     animateChange: true
                     animationDistanceX: 6
                     animationDistanceY: 0
