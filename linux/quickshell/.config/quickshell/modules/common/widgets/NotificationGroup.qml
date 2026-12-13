@@ -155,7 +155,7 @@ MouseArea { // Notification group area
             NotificationAppIcon { // Icons
                 Layout.alignment: Qt.AlignTop
                 Layout.fillWidth: false
-                image: root?.multipleNotifications ? "" : notificationGroup?.notifications[0]?.image ?? ""
+                image: notificationGroup?.notifications[root.notificationCount - 1]?.image ?? ""
                 appIcon: root.notificationGroup?.appIcon
                 appName: root.notificationGroup?.appName
                 desktopEntry: root.notificationGroup?.desktopEntry

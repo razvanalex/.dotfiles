@@ -115,7 +115,8 @@ MouseArea {
 
             WNotificationAppIcon {
                 Layout.alignment: Qt.AlignVCenter
-                icon: root.notificationGroup?.appIcon ?? ""
+                icon: NotificationIcons.identityIcon(root.notificationGroup?.desktopEntry ?? "",
+                    root.notificationGroup?.appIcon ?? "", root.notificationGroup?.appName ?? "")
             }
 
             WText {

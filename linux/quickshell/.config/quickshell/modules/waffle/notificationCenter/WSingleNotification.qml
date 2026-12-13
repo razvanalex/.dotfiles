@@ -97,12 +97,12 @@ MouseArea {
                         top: parent.top
                         left: parent.left
                     }
-                    active: root.notification.image != ""
+                    active: NotificationIcons.contentSource(root.notification.image) !== ""
                     sourceComponent: StyledImage {
                         readonly property int size: 48
                         width: size
                         height: size
-                        source: root.notification.image
+                        source: NotificationIcons.contentSource(root.notification.image)
                         fillMode: Image.PreserveAspectFit
                     }
                 }
