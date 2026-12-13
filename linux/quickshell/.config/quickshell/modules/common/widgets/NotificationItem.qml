@@ -104,6 +104,7 @@ Item { // Notification item area
         }
 
         image: notificationObject.image
+        appIcon: notificationObject.appIcon
         appName: notificationObject.appName
         desktopEntry: notificationObject.desktopEntry
         anchors.right: background.left

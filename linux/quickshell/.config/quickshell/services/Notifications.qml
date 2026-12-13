@@ -28,10 +28,7 @@ Singleton {
         property bool isTransient: notification?.hints.transient ?? false
         property string appIcon: notification?.appIcon ?? ""
         property string appName: notification?.appName ?? ""
-        // Sender identity for icon resolution: the desktop-entry hint is what
-        // identifies the app a notification came from (GNOME/KDE use it the same
-        // way); the app-icon argument alone is unreliable for sandboxed apps.
-        property string desktopEntry: notification?.desktopEntry || notification?.hints?.["desktop-entry"] || ""
+        property string desktopEntry: notification?.desktopEntry ?? ""
         property string body: notification?.body ?? ""
         property string image: notification?.image ?? ""
         property string summary: notification?.summary ?? ""
@@ -54,7 +51,7 @@ Singleton {
             "appName": notif.appName,
             "desktopEntry": notif.desktopEntry,
             "body": notif.body,
-            "image": notif.image,
+            "image": notif.image.startsWith("image://qsimage/") ? "" : notif.image,
             "summary": notif.summary,
             "time": notif.time,
             "urgency": notif.urgency,
@@ -133,6 +130,9 @@ Singleton {
                 };
             }
             groups[notif.appName].notifications.push(notif);
+            if (!groups[notif.appName].desktopEntry) {
+                groups[notif.appName].desktopEntry = notif.desktopEntry;
+            }
             // Always set to the latest time in the group
             groups[notif.appName].time = latestTimeForApp[notif.appName] || notif.time;
         });
@@ -281,6 +281,7 @@ Singleton {
                     "actions": [], // Notification actions are meaningless if they're not tracked by the server or the sender is dead
                     "appIcon": notif.appIcon,
                     "appName": notif.appName,
+                    "desktopEntry": notif.desktopEntry,
                     "body": notif.body,
                     "image": notif.image,
                     "summary": notif.summary,

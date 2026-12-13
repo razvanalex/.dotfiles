@@ -22,10 +22,12 @@ MaterialShape { // App icon
     property real appIconSize: implicitSize * appIconScale
     property real smallAppIconSize: implicitSize * smallAppIconScale
 
-    // Which slot's image failed AFTER being validated (e.g. the file vanished in
-    // between). Defensive only: a validated source does not normally error.
     property bool identityFailed: false
     property bool contentFailed: false
+    onImageChanged: contentFailed = false
+    onDesktopEntryChanged: identityFailed = false
+    onAppIconChanged: identityFailed = false
+    onAppNameChanged: identityFailed = false
 
     implicitSize: 38 * scale
     property list<var> urgentShapes: [
@@ -36,19 +38,10 @@ MaterialShape { // App icon
 
     color: isUrgent ? Appearance.colors.colPrimaryContainer : Appearance.colors.colSecondaryContainer
 
-    // === Icon resolution =======================================================
-    // Freedesktop notification semantics, same layering as GNOME Shell's
-    // notificationDaemon (_getApp + _iconForNotificationData) and KDE's
-    // Notification::setDesktopEntry:
-    //   * the SENDER is identified by the desktop-entry hint and its icon comes
-    //     from that desktop entry; the app-icon argument is only a fallback.
-    //   * image/image-path is CONTENT, never the sender's identity.
-    // Sandboxed apps (flatpaks) hand over a path inside their private /tmp, which
-    // cannot be read from here, so every source is validated before it is painted:
-    // Quickshell.iconPath(source, true) answers "" for a name the icon theme lacks
-    // and for a path that cannot be loaded, instead of the magenta "missing
-    // texture" placeholder. Without this, Vivaldi's dead scoped-tmp path is what
-    // the card renders.
+    // Sender identity comes from the desktop-entry hint; the app-icon argument is
+    // only a fallback (GNOME notificationDaemon, KDE Notification::setDesktopEntry).
+    // iconPath(x, true) answers "" for a path or theme name that cannot be
+    // resolved, so nothing unresolvable reaches the painter.
     function checkedIcon(source) {
         if (!source) return "";
         return Quickshell.iconPath(source, true) || "";
@@ -56,19 +49,18 @@ MaterialShape { // App icon
 
     function entryIcon(entryId) {
         if (!entryId) return "";
-        const entry = DesktopEntries.byId(entryId);
+        const entry = DesktopEntries.applications.values.find(e => e.id === entryId)
+            || DesktopEntries.byId(entryId);
         return entry && entry.icon ? checkedIcon(entry.icon) : "";
     }
 
+    // The hint is the desktop file name without the suffix, but senders also pass
+    // the full name, and flatpak ids can end in .desktop (org.telegram.desktop).
     readonly property string desktopEntryIcon: {
         if (!root.desktopEntry) return "";
-        // Convention: a desktop id doubles as its themed icon name
-        // (com.vivaldi.Vivaldi, md.obsidian.Obsidian, org.telegram.desktop).
-        const asName = checkedIcon(root.desktopEntry);
-        if (asName) return asName;
-        const asEntry = entryIcon(root.desktopEntry);
-        if (asEntry) return asEntry;
-        return entryIcon(root.desktopEntry + ".desktop");
+        const stripped = root.desktopEntry.replace(/\.desktop$/, "");
+        return checkedIcon(root.desktopEntry) || checkedIcon(stripped)
+            || entryIcon(root.desktopEntry) || entryIcon(stripped);
     }
 
     readonly property string hintIcon: {
@@ -85,13 +77,34 @@ MaterialShape { // App icon
     }
 
     readonly property string identityIcon: desktopEntryIcon || hintIcon || appNameIcon
-    readonly property string contentImage: checkedIcon(root.image)
+
+    // Notification.image is a provider URL, not a path: image-path becomes
+    // image://icon/<path> (a file: URI is forwarded verbatim instead), image-data
+    // becomes image://qsimage/<handle>/<rev>.
+    function contentSource(src) {
+        if (!src) return "";
+        if (src.startsWith("image://qsimage/")) return src;
+        let path = src;
+        if (path.startsWith("image://icon/")) path = path.slice("image://icon/".length);
+        if (path.startsWith("file://")) {
+            path = path.slice("file://".length);
+            try {
+                path = decodeURIComponent(path);
+            } catch (e) {
+                // a literal % in the name is not a valid escape, keep it raw
+            }
+        }
+        if (!path.startsWith("/")) return checkedIcon(path) ? src : "";
+        return checkedIcon(path) ? "file://" + path : "";
+    }
+
+    readonly property string contentImage: contentSource(root.image)
 
     readonly property bool showContent: contentImage !== "" && !contentFailed
     readonly property bool showIdentityIcon: !showContent && identityIcon !== "" && !identityFailed
     readonly property bool showGlyph: !showContent && !showIdentityIcon
 
-    Loader { // Placeholder glyph: nothing resolvable, or the resolved source failed
+    Loader {
         id: materialSymbolLoader
         active: root.showGlyph
         anchors.fill: parent
@@ -109,7 +122,7 @@ MaterialShape { // App icon
             verticalAlignment: Text.AlignVCenter
         }
     }
-    Loader { // Sender identity icon
+    Loader {
         id: appIconLoader
         active: root.showIdentityIcon
         anchors.centerIn: parent
@@ -120,13 +133,12 @@ MaterialShape { // App icon
             visible: status === Image.Ready
             source: root.identityIcon
             onStatusChanged: {
-                if (status === Image.Error) {
-                    root.identityFailed = true;
-                }
+                if (status === Image.Error)
+                    Qt.callLater(() => { if (root) root.identityFailed = true })
             }
         }
     }
-    Loader { // Content image, with the sender icon as a small badge
+    Loader { // Content image, sender icon as a small badge
         id: notifImageLoader
         active: root.showContent
         anchors.fill: parent
@@ -143,9 +155,8 @@ MaterialShape { // App icon
                 antialiasing: true
                 asynchronous: true
                 onStatusChanged: {
-                    if (status === Image.Error) {
-                        root.contentFailed = true;
-                    }
+                    if (status === Image.Error)
+                        Qt.callLater(() => { if (root) root.contentFailed = true })
                 }
 
                 layer.enabled: true
@@ -168,9 +179,8 @@ MaterialShape { // App icon
                     visible: status === Image.Ready
                     source: root.identityIcon
                     onStatusChanged: {
-                        if (status === Image.Error) {
-                            root.identityFailed = true;
-                        }
+                        if (status === Image.Error)
+                            Qt.callLater(() => { if (root) root.identityFailed = true })
                     }
                 }
             }
