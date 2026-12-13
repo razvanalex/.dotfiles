@@ -28,6 +28,10 @@ Singleton {
         property bool isTransient: notification?.hints.transient ?? false
         property string appIcon: notification?.appIcon ?? ""
         property string appName: notification?.appName ?? ""
+        // Sender identity for icon resolution: the desktop-entry hint is what
+        // identifies the app a notification came from (GNOME/KDE use it the same
+        // way); the app-icon argument alone is unreliable for sandboxed apps.
+        property string desktopEntry: notification?.desktopEntry || notification?.hints?.["desktop-entry"] || ""
         property string body: notification?.body ?? ""
         property string image: notification?.image ?? ""
         property string summary: notification?.summary ?? ""
@@ -48,6 +52,7 @@ Singleton {
             "actions": notif.actions,
             "appIcon": notif.appIcon,
             "appName": notif.appName,
+            "desktopEntry": notif.desktopEntry,
             "body": notif.body,
             "image": notif.image,
             "summary": notif.summary,
@@ -122,6 +127,7 @@ Singleton {
                 groups[notif.appName] = {
                     appName: notif.appName,
                     appIcon: notif.appIcon,
+                    desktopEntry: notif.desktopEntry,
                     notifications: [],
                     time: 0
                 };
