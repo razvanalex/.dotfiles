@@ -34,6 +34,10 @@ Item { // Player instance
 
     property string displayedArtFilePath: root.downloaded ? Qt.resolvedUrl(artFilePath) : ""
 
+    function shellQuote(value) {
+        return `'${String(value ?? "").replace(/'/g, "'\\''")}'`;
+    }
+
     component TrackChangeButton: RippleButton {
         implicitWidth: 24
         implicitHeight: 24
@@ -83,9 +87,33 @@ Item { // Player instance
         id: coverArtDownloader
         property string targetFile: root.artUrl
         property string artFilePath: root.artFilePath
-        command: [ "bash", "-c", `[ -f ${artFilePath} ] || curl -4 -sSL '${targetFile}' -o '${artFilePath}'` ]
+        command: ["bash", "-c", `
+out=${shellQuote(root.artFilePath)}
+[ -s "$out" ] && exit 0
+mkdir -p "$(dirname "$out")"
+src=${shellQuote(root.artUrl)}
+case "$src" in
+    file://*) path=$(printf '%s' "$src" | sed 's|^file://||') ;;
+    *) path="" ;;
+esac
+for i in 1 2 3 4 5 6 7 8 9 10; do
+    target="$src"
+    if [ -n "$path" ] && [ ! -r "$path" ]; then
+        for cand in /proc/[0-9]*/root"$path"; do
+            if [ -r "$cand" ] 2>/dev/null; then target="file://$cand"; break; fi
+        done
+    fi
+    if curl -4 -sSL --fail "$target" -o "$out.part" 2>/dev/null; then
+        mv "$out.part" "$out"
+        exit 0
+    fi
+    rm -f "$out.part"
+    sleep 0.3
+done
+exit 1
+`]
         onExited: (exitCode, exitStatus) => {
-            root.downloaded = true
+            root.downloaded = exitCode === 0
         }
     }
 
