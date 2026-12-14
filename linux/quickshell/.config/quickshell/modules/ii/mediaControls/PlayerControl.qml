@@ -190,18 +190,12 @@ Item { // Player instance
                 Layout.fillHeight: true
                 spacing: 2
 
-                StyledText {
+                MarqueeText {
                     id: trackTitle
                     Layout.fillWidth: true
                     font.pixelSize: Appearance.font.pixelSize.large
                     color: blendedColors.colOnLayer0
-                    elide: Text.ElideRight
-                    wrapMode: Text.NoWrap
-                    maximumLineCount: 1
                     text: root.displayTitle
-                    animateChange: true
-                    animationDistanceX: 6
-                    animationDistanceY: 0
                 }
                 StyledText {
                     id: trackArtist
