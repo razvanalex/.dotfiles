@@ -540,7 +540,7 @@ def stream_and_play_tts(
             )
             player_proc = None
 
-    global _active_player
+    global _active_player, _active_response
     _active_player = player_proc
 
     model_id = None
@@ -587,6 +587,7 @@ def stream_and_play_tts(
     conn_start = time.perf_counter()
     try:
         response = urllib.request.urlopen(req, timeout=30)
+        _active_response = response
     except urllib.error.HTTPError as e:
         print(f"Error: TTS server returned HTTP status {e.code}", file=sys.stderr)
         try:
@@ -625,6 +626,8 @@ def stream_and_play_tts(
     try:
         with open(temp_pcm_path, "wb") as f:
             while True:
+                if stop_flag is not None and stop_flag.is_set():
+                    break
                 try:
                     chunk = response.read(4096)
                 except (http.client.IncompleteRead, AttributeError, OSError) as e:
@@ -633,7 +636,7 @@ def stream_and_play_tts(
                     break
 
                 if stop_flag is not None and stop_flag.is_set():
-                    continue
+                    break
 
                 if first_byte_time is None:
                     first_byte_time = time.perf_counter()
@@ -743,15 +746,14 @@ def daemon_main():
     worker = None
 
     def stop_active():
-        """Stop audio NOW without crashing the TTS server.
-
-        Kill the player immediately (what the user perceives as stop) and set
-        the stop flag so the worker stops writing audio. IMPORTANT: do NOT
-        close the HTTP response from here — the cosyvoice-server SIGABRTs on a
-        client disconnect mid-generation (GGML_ASSERT in cosyvoice-llm-job).
-        The worker drains the remaining stream in the background instead.
-        """
+        """Stop playback and close the active HTTP stream immediately."""
         stop_flag.set()
+        r = _active_response
+        if r is not None:
+            try:
+                r.close()
+            except Exception:
+                pass
         p = _active_player
         if p and p.poll() is None:
             try:
