@@ -1,0 +1,13 @@
+[Unit]
+Description=Higgs Audio v3 TTS Server via audio.cpp (GPU)
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/Workspace/ai/tts/audio.cpp
+ExecStart=%h/Workspace/ai/tts/audio.cpp/build/bin/audiocpp_server --config %h/Workspace/ai/tts/audio.cpp/higgs-server.json
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=default.target
