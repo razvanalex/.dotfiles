@@ -1,6 +1,6 @@
 [Unit]
-Description=TTS Router (language-routed: CosyVoice3 <-> OmniVoice)
-After=network.target cosyvoice-server.service
+Description=TTS Router (language-routed: Higgs Audio v3 <-> OmniVoice)
+After=network.target higgs-tts-server.service
 
 [Service]
 Type=simple
@@ -8,7 +8,8 @@ WorkingDirectory=%h/Workspace/ai/tts/tts-router
 ExecStart=%h/Workspace/ai/tts/tts-router/.venv/bin/python %h/Workspace/ai/tts/tts-router/tts_router.py
 Environment=OMNI_ROOT=%h/Workspace/ai/tts/tts-router
 Environment=ROUTER_PORT=59450
-Environment=ROUTER_DEFAULT_ENGINE=cosyvoice
+Environment=ROUTER_DEFAULT_ENGINE=higgs
+Environment=ROUTER_HIGGS=http://127.0.0.1:59453
 Environment=ROUTER_COSYVOICE=http://127.0.0.1:59451
 Environment=ROUTER_OMNIVOICE=http://127.0.0.1:59452
 Restart=on-failure

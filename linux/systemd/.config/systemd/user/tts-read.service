@@ -1,5 +1,5 @@
 [Unit]
-Description=tts-read warm daemon (CosyVoice3 text-to-speech via unix socket)
+Description=tts-read warm daemon (TTS text-to-speech via unix socket)
 After=network.target
 
 [Service]
