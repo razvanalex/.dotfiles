@@ -381,7 +381,7 @@ def ensure_speaker_registered(voice_name=None):
             )
     except urllib.error.URLError as e:
         print(
-            f"Warning: Could not reach CosyVoice server to register speaker: {e.reason}",
+            f"Warning: Could not reach TTS server to register speaker: {e.reason}",
             file=sys.stderr,
         )
 
@@ -604,7 +604,7 @@ def stream_and_play_tts(
             file=sys.stderr,
         )
         print(f"  Reason: {e.reason}", file=sys.stderr)
-        print("  Make sure cosyvoice-server is running.", file=sys.stderr)
+        print("  Make sure the TTS server is running.", file=sys.stderr)
         if player_proc:
             player_proc.terminate()
             player_proc.wait()
