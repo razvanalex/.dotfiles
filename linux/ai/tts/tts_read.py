@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""tts_read — Read text aloud via CosyVoice3 TTS server.
+"""tts_read — Read text aloud via local TTS router (Higgs Audio v3 / OmniVoice).
 
 Reads text from clipboard (wl-paste), stdin pipe, or command-line argument,
-strips academic line numbers, sends to CosyVoice3 TTS, plays audio via mpv/ffplay,
+strips academic line numbers, sends to the local TTS server, plays audio via mpv/ffplay,
 and saves the MP3 to /tmp/.tts-read/.
 
 Usage:
@@ -35,7 +35,7 @@ except ImportError:
 COSYVOICE_BASE = (
     os.environ.get("COSYVOICE_BASE")
     or os.environ.get("COSYVOICE_URL")
-    or "http://lx.workstation.lan:59451"
+    or "http://127.0.0.1:59450"
 )
 TTS_ENDPOINT = f"{COSYVOICE_BASE}/v1/audio/speech"
 TTS_STREAM_ENDPOINT = f"{COSYVOICE_BASE}/v1/audio/speech"
@@ -461,7 +461,7 @@ def convert_pcm_to_audio(pcm_path, dest_path):
 def stream_and_play_tts(
     text, play=True, dest_path=None, voice=None, stop_flag=None, instruction=None
 ):
-    """Send text to the CosyVoice3 TTS server, stream output to a player and save to file.
+    """Send text to the TTS server, stream output to a player and save to file.
 
     stop_flag: optional threading.Event; when set, the stream loop aborts and
     the player is terminated (used by daemon-mode STOP).
@@ -508,6 +508,7 @@ def stream_and_play_tts(
                 "--demuxer-rawaudio-format=s16le",
                 "--demuxer-rawaudio-rate=24000",
                 "--demuxer-rawaudio-channels=1",
+                f"--speed={SPEECH_SPEED}",
                 "-",
             ]
         else:  # ffplay fallback
@@ -582,7 +583,7 @@ def stream_and_play_tts(
         method="POST",
     )
 
-    print(f"Connecting to CosyVoice at {endpoint}...", file=sys.stderr)
+    print(f"Connecting to TTS server at {endpoint}...", file=sys.stderr)
     conn_start = time.perf_counter()
     try:
         response = urllib.request.urlopen(req, timeout=30)
@@ -599,7 +600,7 @@ def stream_and_play_tts(
         sys.exit(1)
     except urllib.error.URLError as e:
         print(
-            f"Error: Could not connect to CosyVoice server at {endpoint}",
+            f"Error: Could not connect to TTS server at {endpoint}",
             file=sys.stderr,
         )
         print(f"  Reason: {e.reason}", file=sys.stderr)
